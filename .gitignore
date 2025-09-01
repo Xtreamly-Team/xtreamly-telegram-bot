@@ -1,0 +1,4 @@
+.env
+
+# Terraform secrets
+terraform/terraform.tfvars

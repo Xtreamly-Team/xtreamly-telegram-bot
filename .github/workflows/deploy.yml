@@ -1,0 +1,41 @@
+name: CD - Deploy to Cloud Run
+
+on:
+  push:
+    branches: [ main ]
+  workflow_dispatch:
+
+jobs:
+  deploy:
+    runs-on: ubuntu-latest
+    permissions:
+      contents: 'read'
+      id-token: 'write'
+
+    steps:
+    - name: Checkout
+      uses: actions/checkout@v4
+
+    - name: Authenticate to Google Cloud
+      id: auth
+      uses: 'google-github-actions/auth@v2'
+      with:
+        workload_identity_provider: 'projects/YOUR_GCP_PROJECT_ID/locations/global/workloadIdentityPools/github-pool/providers/github-provider'
+        service_account: 'github-actions-sa@YOUR_GCP_PROJECT_ID.iam.gserviceaccount.com'
+
+    - name: Deploy to Cloud Run
+      id: deploy
+      uses: google-github-actions/deploy-cloudrun@v2
+      with:
+        service: 'xtreamly-telegram-bot'
+        region: 'us-central1'
+        image: 'us-central1-docker.pkg.dev/YOUR_GCP_PROJECT_ID/telegram-bot/xtreamly-bot:${{ github.sha }}'
+        env_vars:
+          - name: TELEGRAM_BOT_TOKEN
+            value: 'secret:TELEGRAM_BOT_TOKEN'
+        secrets:
+          - name: TELEGRAM_BOT_TOKEN
+            value: 'projects/YOUR_GCP_PROJECT_ID/secrets/TELEGRAM_BOT_TOKEN/versions/latest'
+
+    - name: 'Use the output'
+      run: 'echo "Service URL: ${{ steps.deploy.outputs.url }}"'

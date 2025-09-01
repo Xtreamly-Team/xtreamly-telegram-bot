@@ -1,90 +1,100 @@
 # Xtreamly Telegram Bot
 
-A simple Telegram bot built with python-telegram-bot that responds to `/start` and `/help` commands.
+A simple Telegram bot built with `python-telegram-bot` that responds to `/start` and `/help` commands. This project is configured for continuous integration and deployment to Google Cloud Run using Terraform for infrastructure management.
 
 ## Features
 
-- `/start` - Welcome message with user mention
-- `/help` - Display available commands
-- Error handling and logging
-- Environment-based configuration
+- `/start`: Welcome message
+- `/help`: Display available commands
+- **CI/CD Pipeline:** Automated builds and deployments with GitHub Actions.
+- **Infrastructure as Code:** All GCP resources are managed by Terraform for repeatability and version control.
+- **Secure:** Uses GCP Secret Manager for bot token and keyless authentication from GitHub Actions via Workload Identity Federation.
+- **Dockerized:** For consistent development and production environments.
+- **Deployment-ready:** For serverless, cost-effective deployment on Google Cloud Run.
 
-## Setup
+## Deployment to Google Cloud Run with Terraform
 
-### 1. Prerequisites
+This is the recommended way to run the bot. It uses Terraform to automatically provision all the necessary cloud infrastructure.
 
-- Python 3.7 or higher
-- A Telegram bot token (get it from [@BotFather](https://t.me/botfather))
+### Prerequisites
 
-### 2. Installation
+1.  A Google Cloud Platform (GCP) project.
+2.  The `gcloud` CLI installed and authenticated. Run `gcloud auth application-default login`.
+3.  Terraform installed.
+4.  A Telegram bot token from [@BotFather](https://t.me/botfather).
 
-1. Clone this repository:
-```bash
-git clone <your-repo-url>
-cd xtreamly-telegram-bot
-```
+### Step 1: Configure Terraform Variables
 
-2. Install dependencies:
-```bash
-pip install -r requirements.txt
-```
-
-3. Set up your bot token:
-   - Copy `env.example` to `.env`
-   - Edit `.env` and add your bot token:
-```bash
-cp env.example .env
-# Edit .env and add your actual bot token
-```
-
-### 3. Running the Bot
+Navigate to the `terraform` directory.
 
 ```bash
-python bot.py
+cd terraform
 ```
 
-The bot will start and begin listening for messages.
+Copy the example variables file.
 
-## Usage
-
-Once the bot is running, you can interact with it on Telegram:
-
-- Send `/start` to get a welcome message
-- Send `/help` to see available commands
-
-## Project Structure
-
-```
-xtreamly-telegram-bot/
-├── bot.py          # Main bot implementation
-├── config.py       # Configuration management
-├── requirements.txt # Python dependencies
-├── env.example     # Environment variables template
-└── README.md       # This file
+```bash
+cp terraform.tfvars.example terraform.tfvars
 ```
 
-## Getting a Bot Token
+Now, edit `terraform.tfvars` and fill in your specific details:
 
-1. Open Telegram and search for [@BotFather](https://t.me/botfather)
-2. Send `/newbot` command
-3. Follow the instructions to create your bot
-4. Copy the token provided by BotFather
-5. Add it to your `.env` file
+- `project_id`: Your GCP project ID.
+- `github_org`: Your GitHub organization or username.
+- `github_repo`: The name of your GitHub repository.
+- `telegram_bot_token`: Your secret token from BotFather.
 
-## Customization
+**Important:** The `terraform.tfvars` file contains secrets and is ignored by git. **Do not commit this file.**
 
-To add new commands, modify `bot.py`:
+### Step 2: Provision the Infrastructure
 
-1. Create a new command handler function
-2. Add it to the application using `application.add_handler()`
-3. Update the help text in the `help_command` function
+Initialize Terraform. This will download the necessary provider plugins.
 
-## Troubleshooting
+```bash
+terraform init
+```
 
-- **"No token provided" error**: Make sure you've created a `.env` file with your bot token
-- **Import errors**: Ensure all dependencies are installed with `pip install -r requirements.txt`
-- **Bot not responding**: Check that the bot is running and your token is correct
+Now, apply the configuration. This will create all the GCP resources defined in the `.tf` files (Artifact Registry, Secret Manager, IAM roles, etc.).
 
-## License
+```bash
+terraform apply
+```
 
-This project is open source and available under the [MIT License](LICENSE).
+Terraform will show you a plan of what it's going to create. Type `yes` to approve it. After a few minutes, your entire cloud infrastructure will be ready.
+
+### Step 3: Update GitHub Actions Workflows
+
+In the `.github/workflows/ci.yml` and `.github/workflows/deploy.yml` files, find and replace the placeholder `YOUR_GCP_PROJECT_ID` with your actual GCP project ID.
+
+### Step 4: Push to GitHub to Deploy
+
+Commit all the new files (`terraform/*`, `.gitignore`, and the updated `README.md` and workflow files) and push them to your `main` branch.
+
+```bash
+git add .
+git commit -m "feat: Add Terraform for infrastructure and update CI/CD"
+git push origin main
+```
+
+This push will trigger the CI/CD pipeline. The CI job will build your Docker image and push it to the Artifact Registry that Terraform created. Then, the CD job will deploy that image to Cloud Run, securely injecting the bot token from Secret Manager.
+
+## Monitoring Your Bot
+
+With Cloud Run, you get monitoring out of the box.
+
+1.  Go to the **Cloud Run** section of the Google Cloud Console.
+2.  Click on your **`xtreamly-telegram-bot`** service.
+3.  You'll find tabs for **Metrics** (CPU, memory, requests) and **Logs**, which is the best place to check for errors.
+
+## Local Development
+
+1.  **Create a `.env` file** in the root directory:
+    ```bash
+    cp env.example .env
+    ```
+    Then, add your bot token to the `.env` file.
+
+2.  **Build and run with Docker Compose:**
+    ```bash
+    docker-compose up --build
+    ```
