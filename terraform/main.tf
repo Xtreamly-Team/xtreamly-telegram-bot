@@ -124,7 +124,7 @@ resource "google_project_iam_member" "vm_artifact_reader" {
 # Create a secret in Secret Manager for the bot token
 resource "google_secret_manager_secret" "bot_token_secret" {
   project   = var.project_id
-  secret_id = "TELEGRAM_BOT_DEV"
+  secret_id = "TELEGRAM_BOT_PROD"
 
   replication {
     auto {}
@@ -184,7 +184,7 @@ resource "google_compute_instance" "bot_vm" {
     gcloud auth configure-docker ${var.region}-docker.pkg.dev -q
 
     # Fetch the bot token from Secret Manager
-    export TELEGRAM_BOT_TOKEN=$(gcloud secrets versions access latest --secret="${google_secret_manager_secret.bot_token_secret.secret_id}" --project="${var.project_id}")
+    export TELEGRAM_BOT_TOKEN=$(gcloud secrets versions access latest --secret="TELEGRAM_BOT_PROD" --project="${var.project_id}")
 
     # Define image name
     IMAGE_URI="${var.region}-docker.pkg.dev/${var.project_id}/${google_artifact_registry_repository.docker_repo.repository_id}/xtreamly-telegram-bot:latest"
