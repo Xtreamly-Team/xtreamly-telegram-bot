@@ -53,16 +53,21 @@ jobs:
         run: |
           echo "Executing deployment script on VM..."
           gcloud compute ssh ${{ env.VM_NAME }} --zone ${{ env.GCP_ZONE }} --project ${{ env.GCP_PROJECT_ID }} --command=" \
+            echo '--- Authenticating Docker with Artifact Registry ---' && \
+            sudo docker-credential-gcr configure-docker --registries=${{ env.GCP_REGION }}-docker.pkg.dev && \
+            \
             echo '--- Pulling latest image ---' && \
-            docker pull ${{ env.GCP_REGION }}-docker.pkg.dev/${{ env.GCP_PROJECT_ID }}/${{ env.GAR_REPOSITORY }}/${{ env.IMAGE_NAME }}:latest && \
+            sudo docker pull ${{ env.GCP_REGION }}-docker.pkg.dev/${{ env.GCP_PROJECT_ID }}/${{ env.GAR_REPOSITORY }}/${{ env.IMAGE_NAME }}:latest && \
             \
             echo '--- Stopping and removing old container ---' && \
-            docker stop ${{ env.IMAGE_NAME }} || true && \
-            docker rm ${{ env.IMAGE_NAME }} || true && \
+            sudo docker stop ${{ env.IMAGE_NAME }} || true && \
+            sudo docker rm ${{ env.IMAGE_NAME }} || true && \
+            \
+            echo '--- Fetching bot token from Secret Manager ---' && \
+            TELEGRAM_BOT_TOKEN=\$(curl -H 'Metadata-Flavor: Google' 'http://metadata.google.internal/computeMetadata/v1/instance/service-accounts/default/token' | python3 -c 'import sys, json; print(json.load(sys.stdin)[\"access_token\"])' | xargs -I {} curl -H 'Authorization: Bearer {}' 'https://secretmanager.googleapis.com/v1/projects/${{ env.GCP_PROJECT_ID }}/secrets/TELEGRAM_BOT_DEV/versions/latest:access' | python3 -c 'import sys, json, base64; print(base64.b64decode(json.load(sys.stdin)[\"payload\"][\"data\"]).decode())') && \
             \
             echo '--- Starting new container ---' && \
-            export TELEGRAM_BOT_TOKEN=\$(gcloud secrets versions access latest --secret=TELEGRAM_BOT_DEV --project=${{ env.GCP_PROJECT_ID }}) && \
-            docker run -d --restart=always \
+            sudo docker run -d --restart=always \
               -e TELEGRAM_BOT_TOKEN=\$TELEGRAM_BOT_TOKEN \
               --name ${{ env.IMAGE_NAME }} \
               ${{ env.GCP_REGION }}-docker.pkg.dev/${{ env.GCP_PROJECT_ID }}/${{ env.GAR_REPOSITORY }}/${{ env.IMAGE_NAME }}:latest && \
