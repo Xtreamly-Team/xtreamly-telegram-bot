@@ -53,8 +53,11 @@ jobs:
         run: |
           echo "Executing deployment script on VM..."
           gcloud compute ssh ${{ env.VM_NAME }} --zone ${{ env.GCP_ZONE }} --project ${{ env.GCP_PROJECT_ID }} --command=" \
+            echo '--- Getting access token for Docker authentication ---' && \
+            ACCESS_TOKEN=\$(curl -H 'Metadata-Flavor: Google' 'http://metadata.google.internal/computeMetadata/v1/instance/service-accounts/default/token' | python3 -c 'import sys, json; print(json.load(sys.stdin)[\"access_token\"])') && \
+            \
             echo '--- Authenticating Docker with Artifact Registry ---' && \
-            sudo docker-credential-gcr configure-docker --registries=${{ env.GCP_REGION }}-docker.pkg.dev && \
+            echo \$ACCESS_TOKEN | sudo docker login -u oauth2accesstoken --password-stdin https://${{ env.GCP_REGION }}-docker.pkg.dev && \
             \
             echo '--- Pulling latest image ---' && \
             sudo docker pull ${{ env.GCP_REGION }}-docker.pkg.dev/${{ env.GCP_PROJECT_ID }}/${{ env.GAR_REPOSITORY }}/${{ env.IMAGE_NAME }}:latest && \
@@ -64,7 +67,7 @@ jobs:
             sudo docker rm ${{ env.IMAGE_NAME }} || true && \
             \
             echo '--- Fetching bot token from Secret Manager ---' && \
-            TELEGRAM_BOT_TOKEN=\$(curl -H 'Metadata-Flavor: Google' 'http://metadata.google.internal/computeMetadata/v1/instance/service-accounts/default/token' | python3 -c 'import sys, json; print(json.load(sys.stdin)[\"access_token\"])' | xargs -I {} curl -H 'Authorization: Bearer {}' 'https://secretmanager.googleapis.com/v1/projects/${{ env.GCP_PROJECT_ID }}/secrets/TELEGRAM_BOT_DEV/versions/latest:access' | python3 -c 'import sys, json, base64; print(base64.b64decode(json.load(sys.stdin)[\"payload\"][\"data\"]).decode())') && \
+            TELEGRAM_BOT_TOKEN=\$(curl -H \"Authorization: Bearer \$ACCESS_TOKEN\" 'https://secretmanager.googleapis.com/v1/projects/${{ env.GCP_PROJECT_ID }}/secrets/TELEGRAM_BOT_DEV/versions/latest:access' | python3 -c 'import sys, json, base64; print(base64.b64decode(json.load(sys.stdin)[\"payload\"][\"data\"]).decode())') && \
             \
             echo '--- Starting new container ---' && \
             sudo docker run -d --restart=always \
