@@ -14,8 +14,8 @@ RUN apt-get update && apt-get install -y --no-install-recommends procps && rm -r
 COPY requirements.txt .
 
 # Install Python dependencies
-RUN pip install --no-cache-dir --upgrade pip \
-    && pip install --no-cache-dir -r requirements.txt
+RUN pip install --no-cache-dir --upgrade pip uv \
+    && uv pip install --no-cache-dir -r requirements.txt --system
 
 # Copy application code
 COPY . .

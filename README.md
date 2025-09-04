@@ -88,6 +88,8 @@ With Cloud Run, you get monitoring out of the box.
 
 ## Local Development
 
+We now use `uv` for faster package installation.
+
 1.  **Create a `.env` file** in the root directory:
     ```bash
     cp env.example .env

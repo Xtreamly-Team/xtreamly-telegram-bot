@@ -1,0 +1,23 @@
+# Local Terraform state files
+*.tfstate
+*.tfstate.*.backup
+
+# .tfvars files should not be committed
+*.tfvars
+
+# Crash log files
+crash.log
+crash.*.log
+
+# Ignore the .terraform directory, which contains provider plugins and modules
+.terraform/
+
+# Ignore override files as they are typically used for local testing
+override.tf
+override.tf.json
+*_override.tf
+*_override.tf.json
+
+# Ignore CLI configuration files
+.terraformrc
+terraform.rc
