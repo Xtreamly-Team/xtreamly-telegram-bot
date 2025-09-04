@@ -72,7 +72,7 @@ jobs:
             sudo docker rm ${{ env.IMAGE_NAME }} || true && \
             \
             echo '--- Fetching bot token from Secret Manager ---' && \
-            TELEGRAM_BOT_TOKEN=\$(curl -H \"Authorization: Bearer \$ACCESS_TOKEN\" 'https://secretmanager.googleapis.com/v1/projects/${{ env.GCP_PROJECT_ID }}/secrets/TELEGRAM_BOT_DEV/versions/latest:access' | python3 -c 'import sys, json, base64; print(base64.b64decode(json.load(sys.stdin)[\"payload\"][\"data\"]).decode())') && \
+            TELEGRAM_BOT_TOKEN=\$(curl -H \"Authorization: Bearer \$ACCESS_TOKEN\" 'https://secretmanager.googleapis.com/v1/projects/${{ env.GCP_PROJECT_ID }}/secrets/TELEGRAM_BOT_PROD/versions/latest:access' | python3 -c 'import sys, json, base64; print(base64.b64decode(json.load(sys.stdin)[\"payload\"][\"data\"]).decode())') && \
             \
             echo '--- Starting new container ---' && \
             sudo docker run -d --restart=always \
