@@ -82,6 +82,7 @@ resource "google_iam_workload_identity_pool_provider" "github_provider" {
     "attribute.actor"      = "assertion.actor"
     "attribute.repository" = "assertion.repository"
   }
+  attribute_condition = "assertion.repository == \"${var.github_org}/${var.github_repo}\""
   oidc {
     issuer_uri = "https://token.actions.githubusercontent.com"
   }
@@ -91,7 +92,9 @@ resource "google_service_account_iam_member" "workload_identity_user" {
   count                = var.enable_cicd_integration ? 1 : 0
   service_account_id = google_service_account.github_actions_sa[0].name
   role               = "roles/iam.workloadIdentityUser"
-  member             = "principalSet://iam.googleapis.com/${google_iam_workload_identity_pool.github_pool[0].name}/subject/repo:${var.github_org}/${var.github_repo}:ref:refs/heads/main"
+  member             = "principalSet://iam.googleapis.com/${google_iam_workload_identity_pool.github_pool[0].name}/attribute.repository/${var.github_org}/${var.github_repo}"
+
+  depends_on = [google_iam_workload_identity_pool_provider.github_provider]
 }
 
 # Create a service account for the GCE VM
