@@ -51,7 +51,16 @@ This is a one-time setup to create the GCP resources (VM, Artifact Registry, Ser
     ```
     This will create all the resources. At the end, it will display the outputs needed for the next step.
 
-### Step 2: Configure GitHub Secrets
+### Step 2: Create Production Bot Token Secret
+
+Create the production bot token in GCP Secret Manager:
+
+```bash
+# Replace with your actual production bot token from @BotFather
+gcloud secrets create TELEGRAM_BOT_PROD --data-file=- <<< "your_production_bot_token_here"
+```
+
+### Step 3: Configure GitHub Secrets
 
 The CI/CD pipeline needs two values from Terraform to authenticate securely.
 
@@ -61,7 +70,7 @@ The CI/CD pipeline needs two values from Terraform to authenticate securely.
     *   `GCP_WORKLOAD_IDENTITY_PROVIDER`: Use the value from the `workload_identity_pool_name` output.
     *   `GCP_SERVICE_ACCOUNT`: Use the value from the `github_actions_service_account_email` output.
 
-### Step 3: Deploy the Bot
+### Step 4: Deploy the Bot
 
 Commit and push all the changes. This will trigger the GitHub Action defined in `.github/workflows/deploy.yml` to build and deploy your bot.
 
@@ -78,17 +87,48 @@ From now on, every push to the `main` branch will automatically deploy the lates
 1.  Go to the **Compute Engine** section of the Google Cloud Console to see your VM.
 2.  You can SSH into the VM to view Docker logs: `docker logs -f xtreamly-telegram-bot`.
 
+## Development Environments
+
+This project supports two environments:
+
+### Local Development Environment
+- Uses Docker Compose for easy local development
+- Uses development bot token from `.env` file
+- Perfect for testing changes before production deployment
+
+### Production Environment  
+- Deployed to Google Cloud Platform (GCP)
+- Uses production bot token stored securely in GCP Secret Manager
+- Automatically deployed via GitHub Actions CI/CD
+
 ## Local Development
 
-We now use `uv` for faster package installation.
+We use `uv` for faster package installation and Docker Compose for local development.
+
+### Prerequisites
+- Docker and Docker Compose installed
+- A development bot token from [@BotFather](https://t.me/botfather)
+
+### Setup Steps
 
 1.  **Create a `.env` file** in the root directory:
     ```bash
     cp env.example .env
     ```
-    Then, add your bot token to the `.env` file.
 
-2.  **Build and run with Docker Compose:**
+2.  **Edit `.env`** and add your **development** bot token:
+    ```bash
+    # .env
+    TELEGRAM_BOT_TOKEN=your_development_bot_token_here
+    ```
+
+3.  **Build and run with Docker Compose:**
     ```bash
     docker-compose up --build
     ```
+
+4.  **Test your bot** by messaging your development bot on Telegram:
+    - Send `/start` to get a welcome message
+    - Send `/help` to see available commands
+
+The bot will run locally and you can see all logs in your terminal. Press `Ctrl+C` to stop.
