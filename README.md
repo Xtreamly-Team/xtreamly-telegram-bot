@@ -12,79 +12,71 @@ A simple Telegram bot built with `python-telegram-bot` that responds to `/start`
 - **Dockerized:** For consistent development and production environments.
 - **Deployment-ready:** For serverless, cost-effective deployment on Google Cloud Run.
 
-## Deployment to Google Cloud Run with Terraform
+## Deployment to Google Cloud with Terraform & CI/CD
 
-This is the recommended way to run the bot. It uses Terraform to automatically provision all the necessary cloud infrastructure.
+This is the recommended way to run the bot. It uses Terraform to automatically provision all the necessary cloud infrastructure and GitHub Actions to automate deployments.
 
 ### Prerequisites
 
 1.  A Google Cloud Platform (GCP) project.
-2.  The `gcloud` CLI installed and authenticated. Run `gcloud auth application-default login`.
+2.  The `gcloud` CLI installed and authenticated (`gcloud auth application-default login`).
 3.  Terraform installed.
-4.  A Telegram bot token from [@BotFather](https://t.me/botfather).
+4.  A Telegram bot token from [@BotFather](https://t.me/botfather) stored in GCP Secret Manager.
+5.  Your GitHub repository.
 
-### Step 1: Configure Terraform Variables
+### Step 1: Provision the Infrastructure
 
-Navigate to the `terraform` directory.
+This is a one-time setup to create the GCP resources (VM, Artifact Registry, Service Accounts, etc.).
 
-```bash
-cd terraform
-```
+1.  Navigate to the `terraform` directory.
+    ```bash
+    cd terraform
+    ```
+2.  Create your variables file.
+    ```bash
+    cp terraform.tfvars.example terraform.tfvars
+    ```
+3.  Edit `terraform.tfvars` and fill in your GitHub organization/username.
+    ```hcl
+    # terraform/terraform.tfvars
+    project_id                = "xtreamly-ai"
+    enable_cicd_integration   = true
+    github_org                = "Your-GitHub-Username" # <-- CHANGE THIS
+    github_repo               = "xtreamly-telegram-bot"
+    ```
+4.  Initialize and apply the Terraform configuration.
+    ```bash
+    terraform init
+    terraform apply
+    ```
+    This will create all the resources. At the end, it will display the outputs needed for the next step.
 
-Copy the example variables file.
+### Step 2: Configure GitHub Secrets
 
-```bash
-cp terraform.tfvars.example terraform.tfvars
-```
+The CI/CD pipeline needs two values from Terraform to authenticate securely.
 
-Now, edit `terraform.tfvars` and fill in your specific details:
+1.  Get the outputs from the previous step (or run `terraform output` again).
+2.  In your GitHub repository, go to `Settings` > `Secrets and variables` > `Actions`.
+3.  Create two new secrets:
+    *   `GCP_WORKLOAD_IDENTITY_PROVIDER`: Use the value from the `workload_identity_pool_name` output.
+    *   `GCP_SERVICE_ACCOUNT`: Use the value from the `github_actions_service_account_email` output.
 
-- `project_id`: Your GCP project ID.
-- `github_org`: Your GitHub organization or username.
-- `github_repo`: The name of your GitHub repository.
-- `telegram_bot_token`: Your secret token from BotFather.
+### Step 3: Deploy the Bot
 
-**Important:** The `terraform.tfvars` file contains secrets and is ignored by git. **Do not commit this file.**
-
-### Step 2: Provision the Infrastructure
-
-Initialize Terraform. This will download the necessary provider plugins.
-
-```bash
-terraform init
-```
-
-Now, apply the configuration. This will create all the GCP resources defined in the `.tf` files (Artifact Registry, Secret Manager, IAM roles, etc.).
-
-```bash
-terraform apply
-```
-
-Terraform will show you a plan of what it's going to create. Type `yes` to approve it. After a few minutes, your entire cloud infrastructure will be ready.
-
-### Step 3: Update GitHub Actions Workflows
-
-In the `.github/workflows/ci.yml` and `.github/workflows/deploy.yml` files, find and replace the placeholder `YOUR_GCP_PROJECT_ID` with your actual GCP project ID.
-
-### Step 4: Push to GitHub to Deploy
-
-Commit all the new files (`terraform/*`, `.gitignore`, and the updated `README.md` and workflow files) and push them to your `main` branch.
+Commit and push all the changes. This will trigger the GitHub Action defined in `.github/workflows/deploy.yml` to build and deploy your bot.
 
 ```bash
 git add .
-git commit -m "feat: Add Terraform for infrastructure and update CI/CD"
+git commit -m "feat: Configure production infrastructure and CI/CD"
 git push origin main
 ```
 
-This push will trigger the CI/CD pipeline. The CI job will build your Docker image and push it to the Artifact Registry that Terraform created. Then, the CD job will deploy that image to Cloud Run, securely injecting the bot token from Secret Manager.
+From now on, every push to the `main` branch will automatically deploy the latest version of your bot to your VM.
 
 ## Monitoring Your Bot
 
-With Cloud Run, you get monitoring out of the box.
-
-1.  Go to the **Cloud Run** section of the Google Cloud Console.
-2.  Click on your **`xtreamly-telegram-bot`** service.
-3.  You'll find tabs for **Metrics** (CPU, memory, requests) and **Logs**, which is the best place to check for errors.
+1.  Go to the **Compute Engine** section of the Google Cloud Console to see your VM.
+2.  You can SSH into the VM to view Docker logs: `docker logs -f xtreamly-telegram-bot`.
 
 ## Local Development
 

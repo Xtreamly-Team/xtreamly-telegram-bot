@@ -10,7 +10,7 @@ output "github_actions_service_account_email" {
 
 output "workload_identity_pool_name" {
   description = "The name of the Workload Identity Pool. Only available if CI/CD integration is enabled."
-  value       = var.enable_cicd_integration ? google_iam_workload_identity_pool.github_pool[0].name : "CI/CD integration not enabled."
+  value       = var.enable_cicd_integration ? google_iam_workload_identity_pool_provider.github_provider[0].name : "CI/CD integration not enabled."
 }
 
 output "bot_token_secret_name" {
