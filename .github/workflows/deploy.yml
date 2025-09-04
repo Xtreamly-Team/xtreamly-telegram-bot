@@ -53,14 +53,19 @@ jobs:
         run: |
           echo "Executing deployment script on VM..."
           gcloud compute ssh ${{ env.VM_NAME }} --zone ${{ env.GCP_ZONE }} --project ${{ env.GCP_PROJECT_ID }} --command=" \
-            echo '--- Getting access token for Docker authentication ---' && \
+            echo '--- Getting access token for authentication ---' && \
             ACCESS_TOKEN=\$(curl -H 'Metadata-Flavor: Google' 'http://metadata.google.internal/computeMetadata/v1/instance/service-accounts/default/token' | python3 -c 'import sys, json; print(json.load(sys.stdin)[\"access_token\"])') && \
             \
+            echo '--- Creating writable docker config directory ---' && \
+            sudo mkdir -p /tmp/.docker && \
+            sudo chmod 777 /tmp/.docker && \
+            export DOCKER_CONFIG=/tmp/.docker && \
+            \
             echo '--- Authenticating Docker with Artifact Registry ---' && \
-            echo \$ACCESS_TOKEN | sudo docker login -u oauth2accesstoken --password-stdin https://${{ env.GCP_REGION }}-docker.pkg.dev && \
+            echo \$ACCESS_TOKEN | sudo -E docker login -u oauth2accesstoken --password-stdin https://${{ env.GCP_REGION }}-docker.pkg.dev && \
             \
             echo '--- Pulling latest image ---' && \
-            sudo docker pull ${{ env.GCP_REGION }}-docker.pkg.dev/${{ env.GCP_PROJECT_ID }}/${{ env.GAR_REPOSITORY }}/${{ env.IMAGE_NAME }}:latest && \
+            sudo -E docker pull ${{ env.GCP_REGION }}-docker.pkg.dev/${{ env.GCP_PROJECT_ID }}/${{ env.GAR_REPOSITORY }}/${{ env.IMAGE_NAME }}:latest && \
             \
             echo '--- Stopping and removing old container ---' && \
             sudo docker stop ${{ env.IMAGE_NAME }} || true && \
