@@ -1,0 +1,142 @@
+import requests
+import logging
+from typing import Dict, Any, Optional
+from config import API_BASE_URL, ENVIRONMENT
+
+logger = logging.getLogger(__name__)
+
+class APIClient:
+    """Client for making API calls to the Xtreamly backend."""
+    
+    def __init__(self, base_url: str = None):
+        self.base_url = base_url or API_BASE_URL
+        self.session = requests.Session()
+        
+        # Set default headers
+        self.session.headers.update({
+            'Content-Type': 'application/json',
+            'User-Agent': f'Xtreamly-Telegram-Bot/{ENVIRONMENT}'
+        })
+        
+        logger.info(f"API Client initialized with base URL: {self.base_url}")
+    
+    def _make_request(self, method: str, endpoint: str, data: Dict[str, Any] = None, params: Dict[str, Any] = None) -> Optional[Dict[str, Any]]:
+        """Make an HTTP request to the API."""
+        url = f"{self.base_url.rstrip('/')}/{endpoint.lstrip('/')}"
+        
+        try:
+            logger.info(f"Making {method} request to {url}")
+            
+            response = self.session.request(
+                method=method,
+                url=url,
+                json=data,
+                params=params,
+                timeout=30
+            )
+            
+            # Try to parse JSON response first
+            try:
+                response_data = response.json()
+            except ValueError:
+                response_data = {"message": response.text}
+            
+            # Check for HTTP errors and include response data
+            if not response.ok:
+                logger.error(f"API request failed with status {response.status_code}: {response_data}")
+                return {
+                    "error": True,
+                    "status_code": response.status_code,
+                    "detail": response_data.get("detail", "Unknown error")
+                }
+            
+            return response_data
+                
+        except requests.exceptions.RequestException as e:
+            logger.error(f"API request failed: {e}")
+            return {
+                "error": True,
+                "detail": str(e)
+            }
+        except Exception as e:
+            logger.error(f"Unexpected error during API request: {e}")
+            return {
+                "error": True,
+                "detail": str(e)
+            }
+    
+    def get(self, endpoint: str, params: Dict[str, Any] = None) -> Optional[Dict[str, Any]]:
+        """Make a GET request."""
+        return self._make_request('GET', endpoint, params=params)
+    
+    def post(self, endpoint: str, data: Dict[str, Any] = None) -> Optional[Dict[str, Any]]:
+        """Make a POST request."""
+        return self._make_request('POST', endpoint, data=data)
+    
+    def put(self, endpoint: str, data: Dict[str, Any] = None) -> Optional[Dict[str, Any]]:
+        """Make a PUT request."""
+        return self._make_request('PUT', endpoint, data=data)
+    
+    def delete(self, endpoint: str) -> Optional[Dict[str, Any]]:
+        """Make a DELETE request."""
+        return self._make_request('DELETE', endpoint)
+    
+    def health_check(self) -> bool:
+        """Check if the API is healthy."""
+        response = self.get('health')
+        return response is not None and not response.get("error")
+    
+    def register_user(self, user_data: Dict[str, Any]) -> Optional[Dict[str, Any]]:
+        """Register a new user."""
+        # Let the database generate user_id, only send telegram_id
+        api_data = {
+            "telegram_id": user_data.get("telegram_id"),
+            "enabled": True,
+            "subscribed": True,
+            "meta_data": {
+                "username": user_data.get("username"),
+                "first_name": user_data.get("first_name"),
+                "last_name": user_data.get("last_name"),
+                "language_code": user_data.get("language_code"),
+                "is_bot": user_data.get("is_bot", False)
+            }
+        }
+        return self.post('users', data=api_data)
+    
+    def get_user(self, user_id: int) -> Optional[Dict[str, Any]]:
+        """Get user information by Telegram ID."""
+        return self.get(f'users/telegram/{user_id}')
+    
+    def update_user(self, user_id: int, user_data: Dict[str, Any]) -> Optional[Dict[str, Any]]:
+        """Update user information."""
+        return self.put(f'users/{user_id}', data=user_data)
+    
+    def delete_user_by_telegram_id(self, telegram_id: int) -> Optional[Dict[str, Any]]:
+        """Delete user by Telegram ID."""
+        # First get the user to find their user_id
+        user_data = self.get_user(telegram_id)
+        if user_data and not user_data.get("error"):
+            user_id = user_data.get("user_id")
+            if user_id:
+                return self.delete(f'users/{user_id}')
+        return None
+
+    # Wallet Management Methods
+    def create_wallet(self, wallet_data: Dict[str, Any]) -> Optional[Dict[str, Any]]:
+        """Create a new wallet for a user."""
+        return self.post('wallets', data=wallet_data)
+    
+    def get_wallet_by_id(self, wallet_id: str) -> Optional[Dict[str, Any]]:
+        """Get wallet by wallet_id."""
+        return self.get(f'wallets/{wallet_id}')
+    
+    def get_user_wallets(self, user_id: str) -> Optional[Dict[str, Any]]:
+        """Get all wallets for a user."""
+        return self.get(f'users/{user_id}/wallets')
+    
+    def delete_wallet(self, wallet_id: str) -> Optional[Dict[str, Any]]:
+        """Delete wallet by wallet_id."""
+        return self.delete(f'wallets/{wallet_id}')
+
+# Create a global instance
+api_client = APIClient()

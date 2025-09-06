@@ -5,3 +5,17 @@ services:
     restart: unless-stopped
     env_file:
       - .env
+    volumes:
+      # Mount source code for local development
+      - .:/app
+    command: python dev_watcher.py
+    networks:
+      - default
+    environment:
+      # Override API_BASE_URL to use the container name
+      - API_BASE_URL=http://xtreamly-app-dev:7070/api/v1/
+
+networks:
+  default:
+    external: true
+    name: xtreamly-network

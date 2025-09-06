@@ -6,9 +6,12 @@ WORKDIR /app
 # Set environment variables
 ENV PYTHONDONTWRITEBYTECODE=1
 ENV PYTHONUNBUFFERED=1
+ENV PYTHONPATH=/app
 
-# Install system dependencies for health check
-RUN apt-get update && apt-get install -y --no-install-recommends procps && rm -rf /var/lib/apt/lists/*
+# Install system dependencies for health check and bot functionality
+RUN apt-get update && apt-get install -y --no-install-recommends \
+    procps \
+    && rm -rf /var/lib/apt/lists/*
 
 # Copy requirements first for better caching
 COPY requirements.txt .
@@ -26,6 +29,7 @@ RUN adduser --disabled-password --gecos '' appuser \
 USER appuser
 
 # Health check to ensure the bot process is running
+# This checks if the bot process is active every minute
 HEALTHCHECK --interval=1m --timeout=10s --retries=3 \
   CMD pgrep -f "python bot.py" || exit 1
 
