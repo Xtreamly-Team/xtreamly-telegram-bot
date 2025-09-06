@@ -8,8 +8,11 @@ load_dotenv()
 BOT_TOKEN = os.getenv('TELEGRAM_BOT_TOKEN')
 
 # API configuration
-API_BASE_URL = os.getenv('API_BASE_URL', 'http://localhost:7070/api/v1/')
 ENVIRONMENT = os.getenv('ENVIRONMENT', 'development')
+if ENVIRONMENT == 'production':
+    API_BASE_URL = os.getenv('API_BASE_URL', 'https://xtreamly-user-management-api-2xghacgr2a-uc.a.run.app/api/v1/')
+else:
+    API_BASE_URL = os.getenv('API_BASE_URL', 'http://localhost:7070/api/v1/')
 
 # Validate configuration
 if not BOT_TOKEN:

@@ -107,12 +107,8 @@ resource "google_service_account" "vm_sa" {
   ]
 }
 
-# Grant VM service account access to Secret Manager
-resource "google_project_iam_member" "vm_secret_accessor" {
-  project = var.project_id
-  role    = "roles/secretmanager.secretAccessor"
-  member  = google_service_account.vm_sa.member
-}
+# Note: Secret Manager permissions are handled by the User Management Service
+# The telegram bot only makes API calls and doesn't directly access Secret Manager
 
 # Grant VM service account access to Artifact Registry
 resource "google_project_iam_member" "vm_artifact_reader" {
