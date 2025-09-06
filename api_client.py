@@ -107,6 +107,10 @@ class APIClient:
         """Get user information by Telegram ID."""
         return self.get(f'users/telegram/{user_id}')
     
+    def get_user_by_telegram_id(self, telegram_id: int) -> Optional[Dict[str, Any]]:
+        """Get user information by Telegram ID (alias for get_user)."""
+        return self.get_user(telegram_id)
+    
     def update_user(self, user_id: int, user_data: Dict[str, Any]) -> Optional[Dict[str, Any]]:
         """Update user information."""
         return self.put(f'users/{user_id}', data=user_data)
@@ -137,6 +141,31 @@ class APIClient:
     def delete_wallet(self, wallet_id: str) -> Optional[Dict[str, Any]]:
         """Delete wallet by wallet_id."""
         return self.delete(f'wallets/{wallet_id}')
+    
+    # Bot Management Methods
+    def create_bot(self, bot_data: dict) -> Optional[Dict[str, Any]]:
+        """Create a new bot."""
+        return self.post('bots', bot_data)
+    
+    def get_bot_by_id(self, bot_id: int) -> Optional[Dict[str, Any]]:
+        """Get bot by ID."""
+        return self.get(f'bots/{bot_id}')
+    
+    def get_user_bots(self, user_id: str) -> Optional[Dict[str, Any]]:
+        """Get all bots for a user."""
+        return self.get(f'users/{user_id}/bots')
+    
+    def update_bot(self, bot_id: int, bot_data: dict) -> Optional[Dict[str, Any]]:
+        """Update bot."""
+        return self.put(f'bots/{bot_id}', bot_data)
+    
+    def delete_bot(self, bot_id: int) -> Optional[Dict[str, Any]]:
+        """Delete bot."""
+        return self.delete(f'bots/{bot_id}')
+    
+    def get_qualified_bot(self, bot_id: int) -> Optional[Dict[str, Any]]:
+        """Get bot with wallet credentials."""
+        return self.get(f'bots/{bot_id}/qualified')
 
 # Create a global instance
 api_client = APIClient()
