@@ -83,8 +83,18 @@ class APIClient:
     
     def health_check(self) -> bool:
         """Check if the API is healthy."""
-        response = self.get('health')
-        return response is not None and not response.get("error")
+        # Health endpoint is at root level, not under /api/v1/
+        base_url = self.base_url.replace('/api/v1/', '/')
+        url = f"{base_url.rstrip('/')}/health"
+        
+        try:
+            response = self.session.get(url, timeout=10)
+            if response.ok:
+                return True
+            return False
+        except Exception as e:
+            logger.error(f"Health check failed: {e}")
+            return False
     
     def register_user(self, user_data: Dict[str, Any]) -> Optional[Dict[str, Any]]:
         """Register a new user."""
