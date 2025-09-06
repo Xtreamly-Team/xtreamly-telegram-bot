@@ -274,17 +274,17 @@ async def start_callback(update: Update, context: ContextTypes.DEFAULT_TYPE) -> 
 
         fake_update = SimpleUpdate(user, query.message)
         await create_bot_command(fake_update, context)
-        
+
     elif query.data == "start_delete_bot":
         # Create a simple update object that works
         class SimpleUpdate:
             def __init__(self, user, message):
                 self.effective_user = user
                 self.message = message
-        
+
         fake_update = SimpleUpdate(user, query.message)
         await delete_bot_command(fake_update, context)
-        
+
     elif query.data == "start_over":
         # Show the main start dashboard
         keyboard = [
@@ -293,12 +293,16 @@ async def start_callback(update: Update, context: ContextTypes.DEFAULT_TYPE) -> 
                 InlineKeyboardButton("🤖 My Bots", callback_data="start_bots"),
             ],
             [
-                InlineKeyboardButton("➕ Create Wallet", callback_data="start_create_wallet"),
+                InlineKeyboardButton(
+                    "➕ Create Wallet", callback_data="start_create_wallet"
+                ),
                 InlineKeyboardButton("➕ Create Bot", callback_data="start_create_bot"),
             ],
             [
-                InlineKeyboardButton("👤 Account Settings", callback_data="start_manage_account"),
-            ]
+                InlineKeyboardButton(
+                    "👤 Account Settings", callback_data="start_manage_account"
+                ),
+            ],
         ]
         reply_markup = InlineKeyboardMarkup(keyboard)
 
@@ -325,7 +329,7 @@ Choose an action below or use the commands directly!"""
         await query.message.reply_text(
             welcome_message, reply_markup=reply_markup, parse_mode="HTML"
         )
-        
+
     elif query.data == "start_manage_account":
         # Get user data to show profile information
         user_data = api_client.get_user(user.id)
@@ -346,7 +350,11 @@ Choose an action below or use the commands directly!"""
 
             if bots_response and isinstance(bots_response, list):
                 bot_count = len(bots_response)
-            elif bots_response and isinstance(bots_response, dict) and not bots_response.get("error"):
+            elif (
+                bots_response
+                and isinstance(bots_response, dict)
+                and not bots_response.get("error")
+            ):
                 bot_count = len(bots_response) if isinstance(bots_response, list) else 0
 
             # Create account management keyboard
@@ -360,17 +368,13 @@ Choose an action below or use the commands directly!"""
                     ),
                 ],
                 [
-                    InlineKeyboardButton(
-                        "🏠 Main Menu", callback_data="start_over"
-                    ),
+                    InlineKeyboardButton("🏠 Main Menu", callback_data="start_over"),
                     InlineKeyboardButton(
                         "💼 My Wallets", callback_data="start_wallets"
                     ),
                 ],
                 [
-                    InlineKeyboardButton(
-                        "🤖 My Bots", callback_data="start_bots"
-                    ),
+                    InlineKeyboardButton("🤖 My Bots", callback_data="start_bots"),
                     InlineKeyboardButton(
                         "➕ Create Bot", callback_data="start_create_bot"
                     ),
@@ -434,7 +438,11 @@ async def profile_callback(update: Update, context: ContextTypes.DEFAULT_TYPE) -
 
             if bots_response and isinstance(bots_response, list):
                 bot_count = len(bots_response)
-            elif bots_response and isinstance(bots_response, dict) and not bots_response.get("error"):
+            elif (
+                bots_response
+                and isinstance(bots_response, dict)
+                and not bots_response.get("error")
+            ):
                 bot_count = len(bots_response) if isinstance(bots_response, list) else 0
 
             keyboard = [
@@ -457,7 +465,7 @@ async def profile_callback(update: Update, context: ContextTypes.DEFAULT_TYPE) -
                         "🤖 My Bots",
                         callback_data="start_bots",
                     ),
-                ]
+                ],
             ]
             reply_markup = InlineKeyboardMarkup(keyboard)
 
@@ -582,15 +590,15 @@ async def delete_callback(update: Update, context: ContextTypes.DEFAULT_TYPE) ->
             f"This may take a few moments...",
             parse_mode="HTML",
         )
-        
+
         # Get user data first to delete wallets and bots
         user_data = api_client.get_user(user.id)
         deleted_wallets = 0
         deleted_bots = 0
-        
+
         if user_data and not user_data.get("error"):
             user_id = user_data.get("user_id")
-            
+
             # Delete all user's bots first
             if user_id:
                 bots_response = api_client.get_user_bots(str(user_id))
@@ -599,10 +607,12 @@ async def delete_callback(update: Update, context: ContextTypes.DEFAULT_TYPE) ->
                         bot_id = bot.get("bot_id")
                         if bot_id:
                             bot_delete_response = api_client.delete_bot(bot_id)
-                            if bot_delete_response and not bot_delete_response.get("error"):
+                            if bot_delete_response and not bot_delete_response.get(
+                                "error"
+                            ):
                                 deleted_bots += 1
                                 logger.info(f"Deleted bot {bot_id} for user {user.id}")
-                
+
                 # Delete all user's wallets
                 wallets_response = api_client.get_user_wallets(str(user_id))
                 if wallets_response and not wallets_response.get("error"):
@@ -610,11 +620,18 @@ async def delete_callback(update: Update, context: ContextTypes.DEFAULT_TYPE) ->
                     for wallet in wallets:
                         wallet_id = wallet.get("wallet_id")
                         if wallet_id:
-                            wallet_delete_response = api_client.delete_wallet(str(wallet_id))
-                            if wallet_delete_response and not wallet_delete_response.get("error"):
+                            wallet_delete_response = api_client.delete_wallet(
+                                str(wallet_id)
+                            )
+                            if (
+                                wallet_delete_response
+                                and not wallet_delete_response.get("error")
+                            ):
                                 deleted_wallets += 1
-                                logger.info(f"Deleted wallet {wallet_id} for user {user.id}")
-        
+                                logger.info(
+                                    f"Deleted wallet {wallet_id} for user {user.id}"
+                                )
+
         # Now delete the user account
         delete_response = api_client.delete_user_by_telegram_id(user.id)
 
@@ -633,7 +650,9 @@ async def delete_callback(update: Update, context: ContextTypes.DEFAULT_TYPE) ->
                 f"Thank you for using Xtreamly!",
                 parse_mode="HTML",
             )
-            logger.info(f"User {user.id} ({user.username}) confirmed account deletion - deleted {deleted_wallets} wallets and {deleted_bots} bots")
+            logger.info(
+                f"User {user.id} ({user.username}) confirmed account deletion - deleted {deleted_wallets} wallets and {deleted_bots} bots"
+            )
         else:
             await query.edit_message_text(
                 f"❌ <b>Deletion Failed</b>\n\n"
@@ -842,21 +861,25 @@ async def wallets_command(update: Update, context: ContextTypes.DEFAULT_TYPE) ->
 {user.first_name}, you don't have any wallets yet.
 
 Use /create_wallet to create your first wallet!"""
-        
+
         # Create inline keyboard with start over option for empty wallets
         keyboard = [
             [
                 InlineKeyboardButton("🏠 Main Menu", callback_data="start_over"),
-                InlineKeyboardButton("➕ Create Wallet", callback_data="start_create_wallet"),
+                InlineKeyboardButton(
+                    "➕ Create Wallet", callback_data="start_create_wallet"
+                ),
             ],
             [
                 InlineKeyboardButton("🤖 My Bots", callback_data="start_bots"),
                 InlineKeyboardButton("➕ Create Bot", callback_data="start_create_bot"),
-            ]
+            ],
         ]
         reply_markup = InlineKeyboardMarkup(keyboard)
-        
-        await update.message.reply_text(wallets_text, reply_markup=reply_markup, parse_mode="HTML")
+
+        await update.message.reply_text(
+            wallets_text, reply_markup=reply_markup, parse_mode="HTML"
+        )
         return
     else:
         wallets_text = f"""💼 <b>Your Wallets</b> ({total} total)
@@ -907,16 +930,20 @@ Use /create_wallet to create your first wallet!"""
         keyboard = [
             [
                 InlineKeyboardButton("🏠 Main Menu", callback_data="start_over"),
-                InlineKeyboardButton("➕ Create Wallet", callback_data="start_create_wallet"),
+                InlineKeyboardButton(
+                    "➕ Create Wallet", callback_data="start_create_wallet"
+                ),
             ],
             [
                 InlineKeyboardButton("🤖 My Bots", callback_data="start_bots"),
                 InlineKeyboardButton("➕ Create Bot", callback_data="start_create_bot"),
-            ]
+            ],
         ]
         reply_markup = InlineKeyboardMarkup(keyboard)
 
-        await update.message.reply_text(wallets_text, reply_markup=reply_markup, parse_mode="HTML")
+        await update.message.reply_text(
+            wallets_text, reply_markup=reply_markup, parse_mode="HTML"
+        )
 
 
 async def create_wallet_command(
@@ -956,7 +983,7 @@ async def create_wallet_command(
         [
             InlineKeyboardButton("🤖 My Bots", callback_data="start_bots"),
             InlineKeyboardButton("➕ Create Bot", callback_data="start_create_bot"),
-        ]
+        ],
     ]
     reply_markup = InlineKeyboardMarkup(keyboard)
 
@@ -1237,7 +1264,7 @@ async def help_command(update: Update, context: ContextTypes.DEFAULT_TYPE) -> No
 - If you get errors during signup, use /delete to clean up and try again
 
 This is the Xtreamly Telegram Bot created with python-telegram-bot."""
-    
+
     # Create inline keyboard with start over option
     keyboard = [
         [
@@ -1246,12 +1273,16 @@ This is the Xtreamly Telegram Bot created with python-telegram-bot."""
         ],
         [
             InlineKeyboardButton("🤖 My Bots", callback_data="start_bots"),
-            InlineKeyboardButton("👤 Account Settings", callback_data="start_manage_account"),
-        ]
+            InlineKeyboardButton(
+                "👤 Account Settings", callback_data="start_manage_account"
+            ),
+        ],
     ]
     reply_markup = InlineKeyboardMarkup(keyboard)
-    
-    await update.message.reply_text(help_text, reply_markup=reply_markup, parse_mode="HTML")
+
+    await update.message.reply_text(
+        help_text, reply_markup=reply_markup, parse_mode="HTML"
+    )
 
 
 async def status_command(update: Update, context: ContextTypes.DEFAULT_TYPE) -> None:
@@ -1386,15 +1417,17 @@ async def create_bot_command(
         keyboard = [
             [
                 InlineKeyboardButton("🏠 Main Menu", callback_data="start_over"),
-                InlineKeyboardButton("➕ Create Wallet", callback_data="start_create_wallet"),
+                InlineKeyboardButton(
+                    "➕ Create Wallet", callback_data="start_create_wallet"
+                ),
             ],
             [
                 InlineKeyboardButton("💼 My Wallets", callback_data="start_wallets"),
                 InlineKeyboardButton("🤖 My Bots", callback_data="start_bots"),
-            ]
+            ],
         ]
         reply_markup = InlineKeyboardMarkup(keyboard)
-        
+
         await update.message.reply_text(
             f"❌ {user.first_name}, you need to create a wallet first!\n\n"
             f"<b>To create a trading bot, you need at least one wallet.</b>\n\n"
@@ -1418,10 +1451,10 @@ async def create_bot_command(
             [
                 InlineKeyboardButton("🤖 My Bots", callback_data="start_bots"),
                 InlineKeyboardButton("🗑️ Delete Bot", callback_data="start_delete_bot"),
-            ]
+            ],
         ]
         reply_markup = InlineKeyboardMarkup(keyboard)
-        
+
         await update.message.reply_text(
             f"❌ {user.first_name}, all your wallets are already assigned to bots!\n\n"
             f"<b>To create a new bot, you need an available wallet.</b>\n\n"
@@ -1481,10 +1514,16 @@ async def bots_command(update: Update, context: ContextTypes.DEFAULT_TYPE) -> No
     if user_response is None or (
         isinstance(user_response, dict) and user_response.get("error")
     ):
-        await update.message.reply_text(
-            f"❌ {user.first_name}, you need to register first. Use /start to begin."
-        )
-        return
+        if user_response.get("error") == "User not found":
+            await update.message.reply_text(
+                f"❌ {user.first_name}, you need to register first. Use /start to begin."
+            )
+            return
+        else:
+            await update.message.reply_text(
+                f"❌ {user.first_name}, failed to get your user. Please try again later."
+            )
+            return
 
     user_id = user_response["user_id"]
 
@@ -1508,16 +1547,18 @@ async def bots_command(update: Update, context: ContextTypes.DEFAULT_TYPE) -> No
             ],
             [
                 InlineKeyboardButton("💼 My Wallets", callback_data="start_wallets"),
-                InlineKeyboardButton("➕ Create Wallet", callback_data="start_create_wallet"),
-            ]
+                InlineKeyboardButton(
+                    "➕ Create Wallet", callback_data="start_create_wallet"
+                ),
+            ],
         ]
         reply_markup = InlineKeyboardMarkup(keyboard)
-        
+
         await update.message.reply_text(
             f"🤖 {user.first_name}, you don't have any bots yet.\n\n"
             f"Use /create_bot to create your first bot!",
             reply_markup=reply_markup,
-            parse_mode="HTML"
+            parse_mode="HTML",
         )
         return
 
@@ -1542,12 +1583,16 @@ async def bots_command(update: Update, context: ContextTypes.DEFAULT_TYPE) -> No
         ],
         [
             InlineKeyboardButton("💼 My Wallets", callback_data="start_wallets"),
-            InlineKeyboardButton("➕ Create Wallet", callback_data="start_create_wallet"),
-        ]
+            InlineKeyboardButton(
+                "➕ Create Wallet", callback_data="start_create_wallet"
+            ),
+        ],
     ]
     reply_markup = InlineKeyboardMarkup(keyboard)
 
-    await update.message.reply_text(message, reply_markup=reply_markup, parse_mode="HTML")
+    await update.message.reply_text(
+        message, reply_markup=reply_markup, parse_mode="HTML"
+    )
 
 
 async def delete_bot_command(
@@ -1590,10 +1635,10 @@ async def delete_bot_command(
             [
                 InlineKeyboardButton("💼 My Wallets", callback_data="start_wallets"),
                 InlineKeyboardButton("🤖 My Bots", callback_data="start_bots"),
-            ]
+            ],
         ]
         reply_markup = InlineKeyboardMarkup(keyboard)
-        
+
         await update.message.reply_text(
             f"❌ {user.first_name}, you don't have any bots to delete!\n\n"
             f"<b>To delete a bot, you need to have at least one bot first.</b>\n\n"
