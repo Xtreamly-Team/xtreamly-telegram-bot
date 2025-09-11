@@ -1396,24 +1396,24 @@ async def create_bot_command(
 
     user_id = user_response["user_id"]
 
-    # Get available wallets
-    wallets_response = api_client.get_user_wallets(user_id)
-    if wallets_response is None or (
-        isinstance(wallets_response, dict) and wallets_response.get("error")
+    # Get available (unassigned) wallets
+    available_wallets_response = api_client.get_available_wallets(user_id)
+    if available_wallets_response is None or (
+        isinstance(available_wallets_response, dict) and available_wallets_response.get("error")
     ):
         await update.message.reply_text(
             f"❌ {user.first_name}, failed to get your wallets. Please try again later."
         )
         return
 
-    # Extract wallets from the response
-    wallets = (
-        wallets_response.get("wallets", [])
-        if isinstance(wallets_response, dict)
-        else wallets_response
+    # Extract available wallets from the response
+    available_wallets = (
+        available_wallets_response.get("wallets", [])
+        if isinstance(available_wallets_response, dict)
+        else available_wallets_response
     )
-    if not wallets:
-        # Create navigation keyboard for no wallets case
+    if not available_wallets:
+        # Create navigation keyboard for no available wallets case
         keyboard = [
             [
                 InlineKeyboardButton("🏠 Main Menu", callback_data="start_over"),
@@ -1432,35 +1432,6 @@ async def create_bot_command(
             f"❌ {user.first_name}, you need to create a wallet first!\n\n"
             f"<b>To create a trading bot, you need at least one wallet.</b>\n\n"
             f"Click 'Create Wallet' below to get started!",
-            reply_markup=reply_markup,
-            parse_mode="HTML",
-        )
-        return
-
-    # Filter unassigned wallets
-    available_wallets = [
-        w for w in wallets if isinstance(w, dict) and not w.get("is_assigned", False)
-    ]
-    if not available_wallets:
-        # Create navigation keyboard for all wallets assigned case
-        keyboard = [
-            [
-                InlineKeyboardButton("🏠 Main Menu", callback_data="start_over"),
-                InlineKeyboardButton("💼 My Wallets", callback_data="start_wallets"),
-            ],
-            [
-                InlineKeyboardButton("🤖 My Bots", callback_data="start_bots"),
-                InlineKeyboardButton("🗑️ Delete Bot", callback_data="start_delete_bot"),
-            ],
-        ]
-        reply_markup = InlineKeyboardMarkup(keyboard)
-
-        await update.message.reply_text(
-            f"❌ {user.first_name}, all your wallets are already assigned to bots!\n\n"
-            f"<b>To create a new bot, you need an available wallet.</b>\n\n"
-            f"• View your wallets to see which are assigned\n"
-            f"• Delete a bot to free up its wallet\n"
-            f"• Or create a new wallet",
             reply_markup=reply_markup,
             parse_mode="HTML",
         )
@@ -1562,32 +1533,56 @@ async def bots_command(update: Update, context: ContextTypes.DEFAULT_TYPE) -> No
         )
         return
 
-    # Display bots
+    # Display bots with individual controls
     message = f"🤖 <b>Your Bots</b> ({len(bots)})\n\n"
+    
+    # Create keyboard with bot controls
+    keyboard = []
+    
     for i, bot in enumerate(bots, 1):
         status = "🟢 Active" if bot.get("is_active", False) else "🔴 Inactive"
+        init_status = "✅ Initialized" if bot.get("is_initialized", False) else "⏳ Not Initialized"
         wallet_name = bot.get("wallet_name", "Unknown Wallet")
+        
         message += f"<b>{i}. {bot['name']}</b>\n"
         message += f"   Exchange: {bot['exchange']}\n"
         message += f"   Token: {bot['token']}\n"
-        message += f"   Size: {bot['size']}\n"
-        message += f"   Leverage: {bot['leverage']}\n"
+        message += f"   Size: ${bot['size']}\n"
+        message += f"   Leverage: {bot['leverage']}x\n"
         message += f"   Status: {status}\n"
+        message += f"   Init: {init_status}\n"
         message += f"   Wallet: {wallet_name}\n\n"
+        
+        # Add bot control buttons
+        bot_id = str(bot['bot_id'])
+        if bot.get("is_active", False):
+            keyboard.append([
+                InlineKeyboardButton(f"🔴 Deactivate {bot['name'][:15]}...", callback_data=f"deactivate_bot_{bot_id}"),
+                InlineKeyboardButton(f"⛔ Disable {bot['name'][:15]}...", callback_data=f"disable_bot_{bot_id}")
+            ])
+        else:
+            keyboard.append([
+                InlineKeyboardButton(f"🟢 Activate {bot['name'][:15]}...", callback_data=f"activate_bot_{bot_id}")
+            ])
+        
+        # Add initialization button if not initialized
+        if not bot.get("is_initialized", False):
+            keyboard.append([
+                InlineKeyboardButton(f"⚡ Initialize {bot['name'][:15]}...", callback_data=f"init_bot_{bot_id}")
+            ])
 
-    # Create inline keyboard with start over option
-    keyboard = [
+    # Add navigation buttons
+    keyboard.extend([
         [
             InlineKeyboardButton("🏠 Main Menu", callback_data="start_over"),
             InlineKeyboardButton("➕ Create Bot", callback_data="start_create_bot"),
         ],
         [
             InlineKeyboardButton("💼 My Wallets", callback_data="start_wallets"),
-            InlineKeyboardButton(
-                "➕ Create Wallet", callback_data="start_create_wallet"
-            ),
+            InlineKeyboardButton("➕ Create Wallet", callback_data="start_create_wallet"),
         ],
-    ]
+    ])
+    
     reply_markup = InlineKeyboardMarkup(keyboard)
 
     await update.message.reply_text(
@@ -1711,38 +1706,25 @@ async def bot_callback(update: Update, context: ContextTypes.DEFAULT_TYPE) -> No
 
             user_id = user_response["user_id"]
 
-            # Get available wallets from API
-            wallets_response = api_client.get_user_wallets(user_id)
-            if wallets_response is None or (
-                isinstance(wallets_response, dict) and wallets_response.get("error")
+            # Get available (unassigned) wallets from API
+            available_wallets_response = api_client.get_available_wallets(user_id)
+            if available_wallets_response is None or (
+                isinstance(available_wallets_response, dict) and available_wallets_response.get("error")
             ):
                 await query.edit_message_text(
                     f"❌ {query.from_user.first_name}, failed to get your wallets. Please try again later."
                 )
                 return
 
-            # Extract wallets from the response
-            wallets = (
-                wallets_response.get("wallets", [])
-                if isinstance(wallets_response, dict)
-                else wallets_response
+            # Extract available wallets from the response
+            available_wallets = (
+                available_wallets_response.get("wallets", [])
+                if isinstance(available_wallets_response, dict)
+                else available_wallets_response
             )
-            if not wallets:
-                await query.edit_message_text(
-                    f"❌ {query.from_user.first_name}, you need to create a wallet first. Use /create_wallet to create one."
-                )
-                return
-
-            # Filter unassigned wallets
-            available_wallets = [
-                w
-                for w in wallets
-                if isinstance(w, dict) and not w.get("is_assigned", False)
-            ]
             if not available_wallets:
                 await query.edit_message_text(
-                    f"❌ {query.from_user.first_name}, all your wallets are already assigned to bots.\n\n"
-                    f"Use /wallets to see your wallets or /delete_bot to free up a wallet."
+                    f"❌ {query.from_user.first_name}, you need to create a wallet first. Use /create_wallet to create one."
                 )
                 return
 
@@ -1801,7 +1783,7 @@ async def bot_callback(update: Update, context: ContextTypes.DEFAULT_TYPE) -> No
                 context.user_data["bot_config"] = {}
             exchange_name = callback_data.split("_")[1]
             # Map to proper exchange names
-            exchange_mapping = {"hyperliquid": "HyperLiquid", "gmx": "GMX"}
+            exchange_mapping = {"HyperLiquid": "hyperliquid", "GMX": "gmx"}
             exchange = exchange_mapping.get(
                 exchange_name.lower(), exchange_name.capitalize()
             )
@@ -1847,7 +1829,7 @@ async def bot_callback(update: Update, context: ContextTypes.DEFAULT_TYPE) -> No
             else:
                 # Predefined size selected
                 size_index = int(callback_data.split("_")[1])
-                sizes = ["100", "500", "1000", "2500", "5000", "10000"]
+                sizes = ["6", "10", "20", "30", "40", "50"]
                 selected_size = sizes[size_index]
                 context.user_data["bot_config"]["size"] = selected_size
                 await show_leverage_selection(query, context)
@@ -1954,6 +1936,10 @@ async def bot_callback(update: Update, context: ContextTypes.DEFAULT_TYPE) -> No
         elif callback_data == "create_bot_final":
             await create_bot_from_config(query, context)
 
+        # Handle bot initialization with keys
+        elif callback_data == "init_bot_with_keys":
+            await initialize_bot_with_keys(query, context)
+
         elif callback_data.startswith("del_bot_"):
             # Handle bot deletion selection
             bot_index = int(callback_data.split("_")[2])
@@ -2035,6 +2021,26 @@ async def bot_callback(update: Update, context: ContextTypes.DEFAULT_TYPE) -> No
 
         elif callback_data == "delete_bot_cancel":
             await query.edit_message_text("❌ Bot deletion cancelled.")
+
+        # Handle bot activation
+        elif callback_data.startswith("activate_bot_"):
+            bot_id = callback_data.split("_", 2)[2]
+            await activate_bot(query, context, bot_id)
+
+        # Handle bot deactivation
+        elif callback_data.startswith("deactivate_bot_"):
+            bot_id = callback_data.split("_", 2)[2]
+            await deactivate_bot(query, context, bot_id)
+
+        # Handle bot disable
+        elif callback_data.startswith("disable_bot_"):
+            bot_id = callback_data.split("_", 2)[2]
+            await disable_bot(query, context, bot_id)
+
+        # Handle bot initialization
+        elif callback_data.startswith("init_bot_"):
+            bot_id = callback_data.split("_", 2)[2]
+            await initialize_bot_from_bots_list(query, context, bot_id)
 
     except KeyError as e:
         logger.error(f"KeyError in bot_callback: {e}")
@@ -2188,7 +2194,7 @@ async def show_size_selection(query, context):
         context.user_data["bot_config"] = {}
 
     # Common position sizes
-    sizes = ["100", "500", "1000", "2500", "5000", "10000", "Custom Size"]
+    sizes = ["6", "10", "20", "30", "40", "50", "Custom Size"]
 
     keyboard = []
     for i, size in enumerate(sizes):
@@ -2502,15 +2508,81 @@ async def create_bot_from_config(query, context):
         logger.info(f"Create bot API response: {result}")
 
         if result and not result.get("error"):
-            # Get wallet details to show public key
-            wallet_details = api_client.get_wallet_by_id(
-                str(selected_wallet["wallet_id"])
-            )
-            public_key = (
-                wallet_details.get("public_key", "N/A")
-                if wallet_details and not wallet_details.get("error")
-                else "N/A"
-            )
+            # Store bot creation data for wallet initialization
+            context.user_data["pending_bot_init"] = {
+                "bot_name": config["name"],
+                "bot_id": result.get("bot_id"),
+                "wallet_id": selected_wallet["wallet_id"],
+                "exchange": config["exchange"],
+                "token": config["token"].upper(),
+                "size": size,
+                "leverage": leverage,
+            }
+
+            # Get user info to fetch wallet keys
+            user_response = api_client.get_user_by_telegram_id(user.id)
+            if not user_response or user_response.get("error"):
+                await query.edit_message_text(
+                    f"❌ {user.first_name}, user not found. Please try again."
+                )
+                return
+
+            user_id = user_response["user_id"]
+
+            # Get user's wallet keys
+            user_keys_response = api_client.get_user_keys(str(user_id))
+            if not user_keys_response or user_keys_response.get("error"):
+                await query.edit_message_text(
+                    f"❌ <b>Failed to get wallet keys</b>\n\n"
+                    f"Error: {user_keys_response.get('detail', 'Unknown error') if user_keys_response else 'No response'}\n\n"
+                    f"Please try again later or contact support.",
+                    parse_mode="HTML",
+                )
+                return
+
+            # Find the selected wallet in the user's wallets
+            selected_wallet_id = str(selected_wallet["wallet_id"])
+            wallet_data = None
+            for wallet in user_keys_response.get("wallets", []):
+                if str(wallet["wallet_id"]) == selected_wallet_id:
+                    wallet_data = wallet
+                    break
+
+            if not wallet_data:
+                await query.edit_message_text(
+                    f"❌ <b>Wallet not found in your account</b>\n\n"
+                    f"Please select a different wallet or create a new one.",
+                    parse_mode="HTML",
+                )
+                return
+
+            # Extract private and public keys from wallet data
+            private_key = wallet_data.get("private_key")
+            public_key = wallet_data.get("public_key")
+
+            if not private_key or not public_key:
+                await query.edit_message_text(
+                    f"❌ <b>Wallet keys not found</b>\n\n"
+                    f"Your wallet doesn't have the required keys.\n"
+                    f"Please contact support to set up your wallet properly.",
+                    parse_mode="HTML",
+                )
+                return
+
+            # Store keys for initialization
+            context.user_data["private_key"] = private_key
+            context.user_data["public_key"] = public_key
+
+            # Add initialization button
+            keyboard = [
+                [
+                    InlineKeyboardButton(
+                        "🚀 Initialize Bot", callback_data="init_bot_with_keys"
+                    )
+                ],
+                [InlineKeyboardButton("❌ Cancel", callback_data="create_bot_cancel")],
+            ]
+            reply_markup = InlineKeyboardMarkup(keyboard)
 
             await query.edit_message_text(
                 f"✅ <b>Bot Created Successfully!</b>\n\n"
@@ -2520,10 +2592,15 @@ async def create_bot_from_config(query, context):
                 f"📊 <b>Size:</b> ${size}\n"
                 f"⚡ <b>Leverage:</b> {leverage}x\n"
                 f"💼 <b>Wallet:</b> <code>{str(selected_wallet['wallet_id'])[:8]}...</code>\n\n"
-                f"🚀 <b>Your bot will be activated automatically soon and will start trading!</b>\n\n"
-                f"🔍 <b>Check your bot on the exchange using your public key:</b>\n"
-                f"<code>{public_key[:8]}...{public_key[-8:] if len(public_key) > 16 else public_key}</code>\n\n"
-                f"Use /bots to view all your bots.",
+                f"⚠️ <b>IMPORTANT: Bot Initialization Required</b>\n\n"
+                f"To activate your bot, you need to initialize it with your wallet keys.\n\n"
+                f"<b>Required Steps:</b>\n"
+                f"1. Add funds to your account (minimum amount required)\n"
+                f"2. Initialize bot with your wallet keys\n\n"
+                f"<b>⚠️ SECURITY WARNING:</b>\n"
+                f"Your private key is sensitive data. Never share it with anyone!\n\n"
+                f"Click the button below to initialize your bot:",
+                reply_markup=reply_markup,
                 parse_mode="HTML",
             )
         else:
@@ -2549,9 +2626,397 @@ async def create_bot_from_config(query, context):
         )
 
 
+async def initialize_bot_with_keys(query, context):
+    """Initialize bot with wallet keys"""
+    user = query.from_user
+
+    # Get bot initialization data
+    pending_bot = context.user_data.get("pending_bot_init")
+    if not pending_bot:
+        await query.edit_message_text(
+            "❌ Bot initialization data not found. Please start over with /create_bot."
+        )
+        return
+
+    # Get stored keys
+    private_key = context.user_data.get("private_key")
+    public_key = context.user_data.get("public_key")
+
+    if not private_key or not public_key:
+        await query.edit_message_text(
+            "❌ Wallet keys not found. Please start over with /create_bot."
+        )
+        return
+
+    # Show processing message
+    processing_msg = await query.edit_message_text(
+        "🔄 <b>Initializing Bot...</b>\n\n"
+        "Please wait while we set up your bot with the provided keys.",
+        parse_mode="HTML",
+    )
+
+    try:
+        # Call API to initialize bot with keys
+        result = api_client.initialize_bot(
+            bot_id=pending_bot["bot_id"],
+            wallet_id=pending_bot["wallet_id"],
+            private_key=private_key,
+            public_key=public_key,
+        )
+
+        if result and not result.get("error"):
+            # Get private key from result
+            wallet_private_key = result.get("wallet_private_key", "")
+            
+            await processing_msg.edit_text(
+                f"✅ <b>Bot Initialized Successfully!</b>\n\n"
+                f"🤖 <b>Name:</b> {pending_bot['bot_name']}\n"
+                f"🏢 <b>Exchange:</b> {pending_bot['exchange']}\n"
+                f"💰 <b>Token:</b> {pending_bot['token']}\n"
+                f"📊 <b>Size:</b> ${pending_bot['size']}\n"
+                f"⚡ <b>Leverage:</b> {pending_bot['leverage']}x\n"
+                f"💼 <b>Wallet:</b> <code>{str(pending_bot['wallet_id'])[:8]}...</code>\n\n"
+                f"🔑 <b>Your Wallet Private Key:</b>\n"
+                f"<code>{wallet_private_key}</code>\n\n"
+                f"🔍 <b>Your Wallet Address (Public Key):</b>\n"
+                f"<code>{public_key}</code>\n\n"
+                f"🚀 <b>Your bot is now active and will start trading!</b>\n\n"
+                f"⚠️ <b>Keep your private key secure and never share it!</b>\n\n"
+                f"Use /bots to view all your bots.",
+                parse_mode="HTML",
+            )
+        else:
+            # Handle both old format (detail) and new format (error)
+            error_detail = result.get("error") or result.get("detail", "Unknown error") if result else "No response"
+            
+            # Check if it's a funding error response with wallet keys
+            if result and not result.get("success") and result.get("private_key") and result.get("wallet_address"):
+                # This is a BotInitializeErrorResponse with funding instructions
+                wallet_private_key = result.get("private_key")
+                wallet_address = result.get("wallet_address")
+                funding_instructions = result.get("funding_instructions", "")
+                
+                await processing_msg.edit_text(
+                    f"❌ <b>Bot Initialization Failed - Funding Required</b>\n\n"
+                    f"<b>Error:</b> {error_detail}\n\n"
+                    f"🔑 <b>Your Wallet Private Key:</b>\n"
+                    f"<code>{wallet_private_key}</code>\n\n"
+                    f"🔍 <b>Your Wallet Address:</b>\n"
+                    f"<code>{wallet_address}</code>\n\n"
+                    f"💡 <b>Funding Instructions:</b>\n"
+                    f"{funding_instructions}\n\n"
+                    f"⚠️ <b>Keep your private key secure and never share it!</b>",
+                    parse_mode="HTML"
+                )
+            # Check if it's a funding error (legacy format)
+            elif "Insufficient" in error_detail and "USDC" in error_detail:
+                await processing_msg.edit_text(
+                    f"❌ <b>Bot Initialization Failed</b>\n\n"
+                    f"Error: {error_detail}\n\n"
+                    f"🔑 <b>Your Wallet Private Key:</b>\n"
+                    f"<code>{private_key}</code>\n\n"
+                    f"💡 <b>To fix this:</b>\n"
+                    f"1. Import this private key into MetaMask or your preferred wallet\n"
+                    f"2. Switch to Arbitrum network\n"
+                    f"3. Fund the wallet with USDC and ETH for gas\n"
+                    f"4. Try initializing the bot again\n\n"
+                    f"⚠️ <b>Keep your private key secure and never share it!</b>",
+                    parse_mode="HTML"
+                )
+            else:
+                await processing_msg.edit_text(
+                    f"❌ <b>Bot Initialization Failed</b>\n\n"
+                    f"Error: {error_detail}\n\n"
+                    f"Please try again later or contact support."
+                )
+
+    except Exception as e:
+        logger.error(f"Error initializing bot: {e}")
+        await processing_msg.edit_text(
+            f"❌ <b>Bot Initialization Failed</b>\n\n"
+            f"An error occurred while initializing your bot.\n"
+            f"{str(e)}"
+        )
+
+    finally:
+        # Clean up user data
+        context.user_data.pop("pending_bot_init", None)
+        context.user_data.pop("private_key", None)
+        context.user_data.pop("public_key", None)
+
+
 async def error_handler(update: object, context: ContextTypes.DEFAULT_TYPE) -> None:
     """Log Errors caused by Updates."""
     logger.warning('Update "%s" caused error "%s"', update, context.error)
+
+
+async def activate_bot(query, context, bot_id):
+    """Activate a bot"""
+    user = query.from_user
+    
+    try:
+        # Update bot to active
+        result = api_client.update_bot(bot_id, {"is_active": True})
+        
+        if result and not result.get("error"):
+            await query.edit_message_text(
+                f"✅ <b>Bot Activated Successfully!</b>\n\n"
+                f"🤖 Your bot is now active and ready to trade.\n\n"
+                f"Use /bots to view all your bots.",
+                parse_mode="HTML"
+            )
+        else:
+            error_detail = result.get("detail", "Unknown error") if result else "No response"
+            await query.edit_message_text(
+                f"❌ <b>Failed to Activate Bot</b>\n\n"
+                f"Error: {error_detail}\n\n"
+                f"Please try again later.",
+                parse_mode="HTML"
+            )
+    except Exception as e:
+        logger.error(f"Error activating bot: {e}")
+        await query.edit_message_text(
+            f"❌ <b>Failed to Activate Bot</b>\n\n"
+            f"An error occurred while activating your bot.\n"
+            f"Please try again later.",
+            parse_mode="HTML"
+        )
+
+
+async def deactivate_bot(query, context, bot_id):
+    """Deactivate a bot"""
+    user = query.from_user
+    
+    try:
+        # Update bot to inactive
+        result = api_client.update_bot(bot_id, {"is_active": False})
+        
+        if result and not result.get("error"):
+            await query.edit_message_text(
+                f"✅ <b>Bot Deactivated Successfully!</b>\n\n"
+                f"🤖 Your bot is now inactive and will stop trading.\n\n"
+                f"Use /bots to view all your bots.",
+                parse_mode="HTML"
+            )
+        else:
+            error_detail = result.get("detail", "Unknown error") if result else "No response"
+            await query.edit_message_text(
+                f"❌ <b>Failed to Deactivate Bot</b>\n\n"
+                f"Error: {error_detail}\n\n"
+                f"Please try again later.",
+                parse_mode="HTML"
+            )
+    except Exception as e:
+        logger.error(f"Error deactivating bot: {e}")
+        await query.edit_message_text(
+            f"❌ <b>Failed to Deactivate Bot</b>\n\n"
+            f"An error occurred while deactivating your bot.\n"
+            f"Please try again later.",
+            parse_mode="HTML"
+        )
+
+
+async def disable_bot(query, context, bot_id):
+    """Disable a bot (same as deactivate but with different messaging)"""
+    user = query.from_user
+    
+    try:
+        # Update bot to inactive
+        result = api_client.update_bot(bot_id, {"is_active": False})
+        
+        if result and not result.get("error"):
+            await query.edit_message_text(
+                f"✅ <b>Bot Disabled Successfully!</b>\n\n"
+                f"⛔ Your bot has been disabled and will stop all trading activities.\n\n"
+                f"Use /bots to view all your bots or reactivate it later.",
+                parse_mode="HTML"
+            )
+        else:
+            error_detail = result.get("detail", "Unknown error") if result else "No response"
+            await query.edit_message_text(
+                f"❌ <b>Failed to Disable Bot</b>\n\n"
+                f"Error: {error_detail}\n\n"
+                f"Please try again later.",
+                parse_mode="HTML"
+            )
+    except Exception as e:
+        logger.error(f"Error disabling bot: {e}")
+        await query.edit_message_text(
+            f"❌ <b>Failed to Disable Bot</b>\n\n"
+            f"An error occurred while disabling your bot.\n"
+            f"Please try again later.",
+            parse_mode="HTML"
+        )
+
+
+async def initialize_bot_from_bots_list(query, context, bot_id):
+    """Initialize a bot from the bots list"""
+    user = query.from_user
+    
+    try:
+        # Get bot details
+        bot_response = api_client.get_bot_by_id(bot_id)
+        if not bot_response or bot_response.get("error"):
+            await query.edit_message_text(
+                f"❌ <b>Bot Not Found</b>\n\n"
+                f"Unable to find the specified bot.\n"
+                f"Please try again later.",
+                parse_mode="HTML"
+            )
+            return
+        
+        # Get user info
+        user_response = api_client.get_user_by_telegram_id(user.id)
+        if not user_response or user_response.get("error"):
+            await query.edit_message_text(
+                f"❌ <b>User Not Found</b>\n\n"
+                f"Unable to find your user account.\n"
+                f"Please try again later.",
+                parse_mode="HTML"
+            )
+            return
+        
+        user_id = user_response["user_id"]
+        
+        # Get user's wallet keys
+        user_keys_response = api_client.get_user_keys(str(user_id))
+        if not user_keys_response or user_keys_response.get("error"):
+            await query.edit_message_text(
+                f"❌ <b>Failed to Get Wallet Keys</b>\n\n"
+                f"Unable to retrieve your wallet keys.\n"
+                f"Please try again later.",
+                parse_mode="HTML"
+            )
+            return
+        
+        # Find the wallet for this bot
+        wallet_id = bot_response.get("wallet_id")
+        wallet_data = None
+        for wallet in user_keys_response.get("wallets", []):
+            if str(wallet["wallet_id"]) == str(wallet_id):
+                wallet_data = wallet
+                break
+        
+        if not wallet_data:
+            await query.edit_message_text(
+                f"❌ <b>Wallet Not Found</b>\n\n"
+                f"Unable to find the wallet for this bot.\n"
+                f"Please try again later.",
+                parse_mode="HTML"
+            )
+            return
+        
+        # Store keys for initialization
+        context.user_data["private_key"] = wallet_data.get("private_key")
+        context.user_data["public_key"] = wallet_data.get("public_key")
+        context.user_data["pending_bot_init"] = {
+            "bot_name": bot_response.get("name"),
+            "bot_id": bot_id,
+            "wallet_id": wallet_id,
+            "exchange": bot_response.get("exchange"),
+            "token": bot_response.get("token"),
+            "size": bot_response.get("size"),
+            "leverage": bot_response.get("leverage"),
+        }
+        
+        # Show processing message
+        processing_msg = await query.edit_message_text(
+            "🔄 <b>Initializing Bot...</b>\n\n"
+            "Please wait while we set up your bot with the provided keys.",
+            parse_mode="HTML",
+        )
+        
+        # Call API to initialize bot with keys
+        result = api_client.initialize_bot(
+            bot_id=bot_id,
+            wallet_id=wallet_id,
+            private_key=wallet_data.get("private_key"),
+            public_key=wallet_data.get("public_key"),
+        )
+        
+        if result and not result.get("error"):
+            # Get private key from result
+            wallet_private_key = result.get("wallet_private_key", "")
+            wallet_address = result.get("wallet_address", wallet_data.get("public_key", ""))
+            
+            await processing_msg.edit_text(
+                f"✅ <b>Bot Initialized Successfully!</b>\n\n"
+                f"🤖 <b>Name:</b> {bot_response.get('name')}\n"
+                f"🏢 <b>Exchange:</b> {bot_response.get('exchange')}\n"
+                f"💰 <b>Token:</b> {bot_response.get('token')}\n"
+                f"📊 <b>Size:</b> ${bot_response.get('size')}\n"
+                f"⚡ <b>Leverage:</b> {bot_response.get('leverage')}x\n\n"
+                f"🔑 <b>Your Wallet Private Key:</b>\n"
+                f"<code>{wallet_private_key}</code>\n\n"
+                f"🔍 <b>Your Wallet Address (Public Key):</b>\n"
+                f"<code>{wallet_address}</code>\n\n"
+                f"🚀 <b>Your bot is now initialized and ready to trade!</b>\n\n"
+                f"⚠️ <b>Keep your private key secure and never share it!</b>\n\n"
+                f"Use /bots to view all your bots.",
+                parse_mode="HTML",
+            )
+        else:
+            # Handle both old format (detail) and new format (error)
+            error_detail = result.get("error") or result.get("detail", "Unknown error") if result else "No response"
+            
+            # Check if it's a funding error response with wallet keys
+            if result and not result.get("success") and result.get("private_key") and result.get("wallet_address"):
+                # This is a BotInitializeErrorResponse with funding instructions
+                private_key = result.get("private_key")
+                wallet_address = result.get("wallet_address")
+                funding_instructions = result.get("funding_instructions", "")
+                
+                await processing_msg.edit_text(
+                    f"❌ <b>Bot Initialization Failed - Funding Required</b>\n\n"
+                    f"<b>Error:</b> {error_detail}\n\n"
+                    f"🔑 <b>Your Wallet Private Key:</b>\n"
+                    f"<code>{private_key}</code>\n\n"
+                    f"🔍 <b>Your Wallet Address:</b>\n"
+                    f"<code>{wallet_address}</code>\n\n"
+                    f"💡 <b>Funding Instructions:</b>\n"
+                    f"{funding_instructions}\n\n"
+                    f"⚠️ <b>Keep your private key secure and never share it!</b>",
+                    parse_mode="HTML"
+                )
+            # Check if it's a funding error (legacy format)
+            elif "Insufficient" in error_detail and "USDC" in error_detail:
+                private_key = wallet_data.get("private_key")
+                await processing_msg.edit_text(
+                    f"❌ <b>Bot Initialization Failed</b>\n\n"
+                    f"Error: {error_detail}\n\n"
+                    f"🔑 <b>Your Wallet Private Key:</b>\n"
+                    f"<code>{private_key}</code>\n\n"
+                    f"💡 <b>To fix this:</b>\n"
+                    f"1. Import this private key into MetaMask or your preferred wallet\n"
+                    f"2. Switch to Arbitrum network\n"
+                    f"3. Fund the wallet with USDC and ETH for gas\n"
+                    f"4. Try initializing the bot again\n\n"
+                    f"⚠️ <b>Keep your private key secure and never share it!</b>",
+                    parse_mode="HTML"
+                )
+            else:
+                await processing_msg.edit_text(
+                    f"❌ <b>Bot Initialization Failed</b>\n\n"
+                    f"Error: {error_detail}\n\n"
+                    f"Please try again later.",
+                    parse_mode="HTML"
+                )
+    
+    except Exception as e:
+        logger.error(f"Error initializing bot from bots list: {e}")
+        await query.edit_message_text(
+            f"❌ <b>Bot Initialization Failed</b>\n\n"
+            f"An error occurred while initializing your bot.\n"
+            f"{str(e)}\n"
+            f"Please try again later.",
+            parse_mode="HTML"
+        )
+    
+    finally:
+        # Clean up user data
+        context.user_data.pop("pending_bot_init", None)
+        context.user_data.pop("private_key", None)
+        context.user_data.pop("public_key", None)
 
 
 def main() -> None:
@@ -2593,7 +3058,7 @@ def main() -> None:
     application.add_handler(
         CallbackQueryHandler(
             bot_callback,
-            pattern="^(select_wallet_|create_bot_|del_bot_|confirm_del_bot_|delete_bot_|bot_name_|exchange_|token_|size_|leverage_|edit_|create_bot_final)",
+            pattern="^(select_wallet_|create_bot_|del_bot_|confirm_del_bot_|delete_bot_|bot_name_|exchange_|token_|size_|leverage_|edit_|create_bot_final|init_bot_with_keys|activate_bot_|deactivate_bot_|disable_bot_|init_bot_)",
         )
     )
 

@@ -12,8 +12,7 @@ services:
     networks:
       - default
     environment:
-      # Override API_BASE_URL to use the container name
-      - API_BASE_URL=http://xtreamly-app-dev:7070/api/v1/
+      - API_BASE_URL=http://host.docker.internal:7070/api/v1/
 
 networks:
   default:

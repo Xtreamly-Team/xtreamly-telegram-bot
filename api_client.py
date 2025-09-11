@@ -148,6 +148,10 @@ class APIClient:
         """Get all wallets for a user."""
         return self.get(f'users/{user_id}/wallets')
     
+    def get_available_wallets(self, user_id: str) -> Optional[Dict[str, Any]]:
+        """Get available (unassigned) wallets for a user."""
+        return self.get(f'users/{user_id}/wallets/available')
+    
     def delete_wallet(self, wallet_id: str) -> Optional[Dict[str, Any]]:
         """Delete wallet by wallet_id."""
         return self.delete(f'wallets/{wallet_id}')
@@ -176,6 +180,20 @@ class APIClient:
     def get_qualified_bot(self, bot_id: int) -> Optional[Dict[str, Any]]:
         """Get bot with wallet credentials."""
         return self.get(f'bots/{bot_id}/qualified')
+    
+    def get_user_keys(self, user_id: str) -> Optional[Dict[str, Any]]:
+        """Get user's wallet private and public keys."""
+        return self.get(f'users/{user_id}/keys')
+    
+    def initialize_bot(self, bot_id: str, wallet_id: str, private_key: str, public_key: str) -> Optional[Dict[str, Any]]:
+        """Initialize bot with wallet keys."""
+        init_data = {
+            "bot_id": bot_id,
+            "wallet_id": wallet_id,
+            "private_key": private_key,
+            "public_key": public_key
+        }
+        return self.post(f'bots/{bot_id}/initialize', data=init_data)
 
 # Create a global instance
 api_client = APIClient()
