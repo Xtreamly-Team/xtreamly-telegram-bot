@@ -52,7 +52,11 @@ jobs:
       - name: Get API URL
         run: |
           echo "Getting current API URL..."
-          API_URL=$(gcloud run services list --region=${{ env.GCP_REGION }} --filter='SERVICE_NAME:xtreamly-user-management-api' --format='value(status.url)')
+          API_URL=$(gcloud run services list --region=${{ env.GCP_REGION }} --filter='metadata.name:xtreamly-user-management-api' --format='value(status.url)')
+          if [ -z "$API_URL" ]; then
+            echo "API service not found, using fallback URL..."
+            API_URL="https://xtreamly-user-management-api-2xghacgr2a-uc.a.run.app"
+          fi
           echo "API_URL=$API_URL" >> $GITHUB_ENV
           echo "API URL: $API_URL"
 
@@ -82,7 +86,7 @@ jobs:
             TELEGRAM_BOT_TOKEN=\$(curl -H \"Authorization: Bearer \$ACCESS_TOKEN\" 'https://secretmanager.googleapis.com/v1/projects/${{ env.GCP_PROJECT_ID }}/secrets/TELEGRAM_BOT_PROD/versions/latest:access' | python3 -c 'import sys, json, base64; print(base64.b64decode(json.load(sys.stdin)[\"payload\"][\"data\"]).decode())') && \
             \
             echo '--- Setting API URL from GitHub Actions ---' && \
-            API_BASE_URL=${{ env.API_URL }}/api/v1/ && \
+            API_BASE_URL='${{ env.API_URL }}/api/v1/' && \
             echo \"API URL: \$API_BASE_URL\" && \
             \
             echo '--- Starting new container ---' && \
