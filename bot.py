@@ -1,5 +1,6 @@
 from asyncio import create_task
 import logging
+from requests import delete
 from telegram import Update, InlineKeyboardButton, InlineKeyboardMarkup
 from telegram.ext import Application, CommandHandler, CallbackQueryHandler, ContextTypes
 from api_client import api_client
@@ -1564,7 +1565,7 @@ async def bots_command(update: Update, context: ContextTypes.DEFAULT_TYPE) -> No
         if bot.get("is_active", False):
             keyboard.append([
                 InlineKeyboardButton(f"🔴 Deactivate {bot['name'][:15]}...", callback_data=f"deactivate_bot_{bot_id}"),
-                InlineKeyboardButton(f"⛔ Disable {bot['name'][:15]}...", callback_data=f"disable_bot_{bot_id}")
+                InlineKeyboardButton(f"🗑️ Delete {bot['name'][:15]}...", callback_data=f"delete_bot_{bot_id}")
             ])
         else:
             keyboard.append([
@@ -2038,10 +2039,10 @@ async def bot_callback(update: Update, context: ContextTypes.DEFAULT_TYPE) -> No
             bot_id = callback_data.split("_", 2)[2]
             await deactivate_bot(query, context, bot_id)
 
-        # Handle bot disable
-        elif callback_data.startswith("disable_bot_"):
+        # Handle bot delete
+        elif callback_data.startswith("delete_bot_"):
             bot_id = callback_data.split("_", 2)[2]
-            await disable_bot(query, context, bot_id)
+            await delete_bot(query, context, bot_id)
 
         # Handle bot initialization
         elif callback_data.startswith("init_bot_"):
@@ -2161,7 +2162,9 @@ async def show_token_selection(query, context):
         context.user_data["bot_config"] = {}
 
     # Popular tokens
-    tokens = ["ETH", "BTC", "SOL", "AVAX", "MATIC", "ARB", "OP", "Custom Token"]
+    # NOTE: We don't support any tokens other than ETH, BTC and SOL for now
+    # tokens = ["ETH", "BTC", "SOL", "AVAX", "MATIC", "ARB", "OP", "Custom Token"]
+    tokens = ["ETH", "BTC", "SOL"]
 
     keyboard = []
     for i, token in enumerate(tokens):
@@ -2304,7 +2307,8 @@ async def show_configuration_summary(query, context):
         f"<b>Token:</b> {config.get('token', 'Unknown')}\n"
         f"<b>Size:</b> ${config.get('size', 'Unknown')}\n"
         f"<b>Leverage:</b> {config.get('leverage', 'Unknown')}x\n"
-        f"<b>Wallet:</b> <code>{str(selected_wallet['wallet_id'])[:8]}...</code>\n\n"
+        f"<b>Wallet (name):</b> <code>{str(selected_wallet['name'])}</code>\n\n"
+        f"<b>Wallet (Address):</b> <code>{str(selected_wallet['public_key'])}</code>\n\n"
         f"<i>Review your configuration and click 'Create Bot' to proceed, or edit any field.</i>",
         reply_markup=reply_markup,
         parse_mode="HTML",
@@ -2597,7 +2601,9 @@ async def create_bot_from_config(query, context):
                 f"💰 <b>Token:</b> {config['token'].upper()}\n"
                 f"📊 <b>Size:</b> ${size}\n"
                 f"⚡ <b>Leverage:</b> {leverage}x\n"
-                f"💼 <b>Wallet:</b> <code>{str(selected_wallet['wallet_id'])[:8]}...</code>\n\n"
+                # f"💼 <b>Wallet:</b> <code>{str(selected_wallet['wallet_id'])[:8]}...</code>\n\n"
+                f"<b>Wallet (name):</b> <code>{str(selected_wallet['name'])}</code>\n\n"
+                f"<b>Wallet (Address):</b> <code>{str(selected_wallet['public_key'])}</code>\n\n"
                 f"⚠️ <b>IMPORTANT: Bot Initialization Required</b>\n\n"
                 f"To activate your bot, you need to initialize it with your wallet keys.\n\n"
                 f"<b>Required Steps:</b>\n"
@@ -2822,34 +2828,35 @@ async def deactivate_bot(query, context, bot_id):
         )
 
 
-async def disable_bot(query, context, bot_id):
-    """Disable a bot (same as deactivate but with different messaging)"""
+# TODO: Add confirmation
+async def delete_bot(query, context, bot_id):
+    """Delete a bot"""
     user = query.from_user
     
     try:
         # Update bot to inactive
-        result = api_client.update_bot(bot_id, {"is_active": False})
+        result = api_client.delete_bot(bot_id)
         
         if result and not result.get("error"):
             await query.edit_message_text(
-                f"✅ <b>Bot Disabled Successfully!</b>\n\n"
-                f"⛔ Your bot has been disabled and will stop all trading activities.\n\n"
-                f"Use /bots to view all your bots or reactivate it later.",
+                f"✅ <b>Bot Deleted Successfully!</b>\n\n"
+                f"⛔ Your bot has been deleted and will stop all trading activities.\n\n"
+                f"Make sure to remove any funds from the associated wallet if needed.\n\n",
                 parse_mode="HTML"
             )
         else:
             error_detail = result.get("detail", "Unknown error") if result else "No response"
             await query.edit_message_text(
-                f"❌ <b>Failed to Disable Bot</b>\n\n"
+                f"❌ <b>Failed to Delete Bot</b>\n\n"
                 f"Error: {error_detail}\n\n"
                 f"Please try again later.",
                 parse_mode="HTML"
             )
     except Exception as e:
-        logger.error(f"Error disabling bot: {e}")
+        logger.error(f"Error deleting bot: {e}")
         await query.edit_message_text(
-            f"❌ <b>Failed to Disable Bot</b>\n\n"
-            f"An error occurred while disabling your bot.\n"
+            f"❌ <b>Failed to Delete Bot</b>\n\n"
+            f"An error occurred while deleting your bot.\n"
             f"Please try again later.",
             parse_mode="HTML"
         )
@@ -3064,7 +3071,7 @@ def main() -> None:
     application.add_handler(
         CallbackQueryHandler(
             bot_callback,
-            pattern="^(select_wallet_|create_bot_|del_bot_|confirm_del_bot_|delete_bot_|bot_name_|exchange_|token_|size_|leverage_|edit_|create_bot_final|init_bot_with_keys|activate_bot_|deactivate_bot_|disable_bot_|init_bot_)",
+            pattern="^(select_wallet_|create_bot_|del_bot_|confirm_del_bot_|delete_bot_|bot_name_|exchange_|token_|size_|leverage_|edit_|create_bot_final|init_bot_with_keys|activate_bot_|deactivate_bot_|delete_bot_|init_bot_)",
         )
     )
 
