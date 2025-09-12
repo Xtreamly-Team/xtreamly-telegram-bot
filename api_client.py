@@ -159,6 +159,8 @@ class APIClient:
     # Bot Management Methods
     def create_bot(self, bot_data: dict) -> Optional[Dict[str, Any]]:
         """Create a new bot."""
+        logger.info(f"CREATING BOT with {bot_data}")
+        print(f"CREATING BOT with {bot_data}")
         return self.post('bots', bot_data)
     
     def get_bot_by_id(self, bot_id: int) -> Optional[Dict[str, Any]]:
@@ -185,13 +187,11 @@ class APIClient:
         """Get user's wallet private and public keys."""
         return self.get(f'users/{user_id}/keys')
     
-    def initialize_bot(self, bot_id: str, wallet_id: str, private_key: str, public_key: str) -> Optional[Dict[str, Any]]:
+    def initialize_bot(self, bot_id: str) -> Optional[Dict[str, Any]]:
         """Initialize bot with wallet keys."""
+        # NOTE: Bot initialization only needs bot_id
         init_data = {
             "bot_id": bot_id,
-            "wallet_id": wallet_id,
-            "private_key": private_key,
-            "public_key": public_key
         }
         return self.post(f'bots/{bot_id}/initialize', data=init_data)
 

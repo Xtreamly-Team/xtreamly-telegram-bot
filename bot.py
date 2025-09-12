@@ -1790,11 +1790,12 @@ async def bot_callback(update: Update, context: ContextTypes.DEFAULT_TYPE) -> No
                 context.user_data["bot_config"] = {}
             exchange_name = callback_data.split("_")[1]
             # Map to proper exchange names
-            exchange_mapping = {"HyperLiquid": "hyperliquid", "GMX": "gmx"}
-            exchange = exchange_mapping.get(
-                exchange_name.lower(), exchange_name.capitalize()
-            )
-            context.user_data["bot_config"]["exchange"] = exchange
+            # exchange_mapping = {"HyperLiquid": "hyperliquid", "GMX": "gmx"}
+            # exchange = exchange_mapping.get(
+            #     # exchange_name.lower(), exchange_name.capitalize()
+            #     exchange_name, exchange_name.lo
+            # )
+            context.user_data["bot_config"]["exchange"] = exchange_name.lower()
             await show_token_selection(query, context)
 
         # Handle token selection
@@ -2453,6 +2454,7 @@ async def create_bot_from_config(query, context):
     """Create bot from the collected configuration"""
     user = query.from_user
     config = context.user_data.get("bot_config", {})
+    logger.info(f"Config to create bot from {config}")
     selected_wallet = context.user_data.get("selected_wallet")
 
     if not config:
@@ -2668,79 +2670,44 @@ async def initialize_bot_with_keys(query, context):
     )
 
     try:
-        # Call API to initialize bot with keys
         result = api_client.initialize_bot(
             bot_id=pending_bot["bot_id"],
-            wallet_id=pending_bot["wallet_id"],
-            private_key=private_key,
-            public_key=public_key,
         )
 
         if result and not result.get("error"):
             # Get private key from result
             wallet_private_key = result.get("wallet_private_key", "")
-            
-            await processing_msg.edit_text(
-                f"✅ <b>Bot Initialized Successfully!</b>\n\n"
-                f"🤖 <b>Name:</b> {pending_bot['bot_name']}\n"
-                f"🏢 <b>Exchange:</b> {pending_bot['exchange']}\n"
-                f"💰 <b>Token:</b> {pending_bot['token']}\n"
-                f"📊 <b>Size:</b> ${pending_bot['size']}\n"
-                f"⚡ <b>Leverage:</b> {pending_bot['leverage']}x\n"
-                f"💼 <b>Wallet:</b> <code>{str(pending_bot['wallet_id'])[:8]}...</code>\n\n"
-                f"🔑 <b>Your Wallet Private Key:</b>\n"
-                f"<code>{wallet_private_key}</code>\n\n"
-                f"🔍 <b>Your Wallet Address (Public Key):</b>\n"
-                f"<code>{public_key}</code>\n\n"
-                f"🚀 <b>Your bot is now active and will start trading!</b>\n\n"
-                f"⚠️ <b>Keep your private key secure and never share it!</b>\n\n"
-                f"Use /bots to view all your bots.",
-                parse_mode="HTML",
-            )
-        else:
-            # Handle both old format (detail) and new format (error)
-            error_detail = result.get("error") or result.get("detail", "Unknown error") if result else "No response"
-            
-            # Check if it's a funding error response with wallet keys
-            if result and not result.get("success") and result.get("private_key") and result.get("wallet_address"):
-                # This is a BotInitializeErrorResponse with funding instructions
-                wallet_private_key = result.get("private_key")
-                wallet_address = result.get("wallet_address")
-                funding_instructions = result.get("funding_instructions", "")
-                
+
+            logger.info(f"INITIALIZATION RESULT {result}")
+
+            if result.get("status"):
                 await processing_msg.edit_text(
-                    f"❌ <b>Bot Initialization Failed - Funding Required</b>\n\n"
-                    f"<b>Error:</b> {error_detail}\n\n"
-                    f"🔑 <b>Your Wallet Private Key:</b>\n"
-                    f"<code>{wallet_private_key}</code>\n\n"
-                    f"🔍 <b>Your Wallet Address:</b>\n"
-                    f"<code>{wallet_address}</code>\n\n"
-                    f"💡 <b>Funding Instructions:</b>\n"
-                    f"{funding_instructions}\n\n"
-                    f"⚠️ <b>Keep your private key secure and never share it!</b>",
-                    parse_mode="HTML"
-                )
-            # Check if it's a funding error (legacy format)
-            elif "Insufficient" in error_detail and "USDC" in error_detail:
-                await processing_msg.edit_text(
-                    f"❌ <b>Bot Initialization Failed</b>\n\n"
-                    f"Error: {error_detail}\n\n"
-                    f"🔑 <b>Your Wallet Private Key:</b>\n"
-                    f"<code>{private_key}</code>\n\n"
-                    f"💡 <b>To fix this:</b>\n"
-                    f"1. Import this private key into MetaMask or your preferred wallet\n"
-                    f"2. Switch to Arbitrum network\n"
-                    f"3. Fund the wallet with USDC and ETH for gas\n"
-                    f"4. Try initializing the bot again\n\n"
-                    f"⚠️ <b>Keep your private key secure and never share it!</b>",
-                    parse_mode="HTML"
+                    f"✅ <b>Bot Initialized Successfully!</b>\n\n"
+                    f"🤖 <b>Name:</b> {pending_bot['bot_name']}\n"
+                    f"🏢 <b>Exchange:</b> {pending_bot['exchange']}\n"
+                    f"💰 <b>Token:</b> {pending_bot['token']}\n"
+                    f"📊 <b>Size:</b> ${pending_bot['size']}\n"
+                    f"⚡ <b>Leverage:</b> {pending_bot['leverage']}x\n"
+                    f"💼 <b>Wallet:</b> <code>{str(pending_bot['wallet_id'])[:8]}...</code>\n\n"
+                    f"🔍 <b>Your Wallet Address (Public Key):</b>\n"
+                    f"<code>{public_key}</code>\n\n"
+                    f"🚀 <b>Your bot is now active and will start trading!</b>\n\n"
+                    f"⚠️ <b>Keep your private key secure and never share it!</b>\n\n"
+                    f"Use /bots to view all your bots.",
+                    parse_mode="HTML",
                 )
             else:
                 await processing_msg.edit_text(
                     f"❌ <b>Bot Initialization Failed</b>\n\n"
-                    f"Error: {error_detail}\n\n"
+                    f"Error: {result.get('message', 'Unknown error')}\n\n"
                     f"Please try again later or contact support."
                 )
+        else:
+            await processing_msg.edit_text(
+                f"❌ <b>Bot Initialization Failed</b>\n\n"
+                f"Error: Uknown Error\n\n"
+                f"Please try again later or contact support."
+            )
 
     except Exception as e:
         logger.error(f"Error initializing bot: {e}")
@@ -2862,6 +2829,7 @@ async def delete_bot(query, context, bot_id):
         )
 
 
+# TODO: Add initialize again button if initialization failed
 async def initialize_bot_from_bots_list(query, context, bot_id):
     """Initialize a bot from the bots list"""
     user = query.from_user
@@ -2942,78 +2910,45 @@ async def initialize_bot_from_bots_list(query, context, bot_id):
         # Call API to initialize bot with keys
         result = api_client.initialize_bot(
             bot_id=bot_id,
-            wallet_id=wallet_id,
-            private_key=wallet_data.get("private_key"),
-            public_key=wallet_data.get("public_key"),
         )
+
+        logger.info(f"INITIALIZATION RESULT {result}")
         
         if result and not result.get("error"):
             # Get private key from result
             wallet_private_key = result.get("wallet_private_key", "")
             wallet_address = result.get("wallet_address", wallet_data.get("public_key", ""))
             
-            await processing_msg.edit_text(
-                f"✅ <b>Bot Initialized Successfully!</b>\n\n"
-                f"🤖 <b>Name:</b> {bot_response.get('name')}\n"
-                f"🏢 <b>Exchange:</b> {bot_response.get('exchange')}\n"
-                f"💰 <b>Token:</b> {bot_response.get('token')}\n"
-                f"📊 <b>Size:</b> ${bot_response.get('size')}\n"
-                f"⚡ <b>Leverage:</b> {bot_response.get('leverage')}x\n\n"
-                f"🔑 <b>Your Wallet Private Key:</b>\n"
-                f"<code>{wallet_private_key}</code>\n\n"
-                f"🔍 <b>Your Wallet Address (Public Key):</b>\n"
-                f"<code>{wallet_address}</code>\n\n"
-                f"🚀 <b>Your bot is now initialized and ready to trade!</b>\n\n"
-                f"⚠️ <b>Keep your private key secure and never share it!</b>\n\n"
-                f"Use /bots to view all your bots.",
-                parse_mode="HTML",
-            )
-        else:
-            # Handle both old format (detail) and new format (error)
-            error_detail = result.get("error") or result.get("detail", "Unknown error") if result else "No response"
-            
-            # Check if it's a funding error response with wallet keys
-            if result and not result.get("success") and result.get("private_key") and result.get("wallet_address"):
-                # This is a BotInitializeErrorResponse with funding instructions
-                private_key = result.get("private_key")
-                wallet_address = result.get("wallet_address")
-                funding_instructions = result.get("funding_instructions", "")
-                
+            if result.get("status"):
                 await processing_msg.edit_text(
-                    f"❌ <b>Bot Initialization Failed - Funding Required</b>\n\n"
-                    f"<b>Error:</b> {error_detail}\n\n"
+                    f"✅ <b>Bot Initialized Successfully!</b>\n\n"
+                    f"🤖 <b>Name:</b> {bot_response.get('name')}\n"
+                    f"🏢 <b>Exchange:</b> {bot_response.get('exchange')}\n"
+                    f"💰 <b>Token:</b> {bot_response.get('token')}\n"
+                    f"📊 <b>Size:</b> ${bot_response.get('size')}\n"
+                    f"⚡ <b>Leverage:</b> {bot_response.get('leverage')}x\n\n"
                     f"🔑 <b>Your Wallet Private Key:</b>\n"
-                    f"<code>{private_key}</code>\n\n"
-                    f"🔍 <b>Your Wallet Address:</b>\n"
+                    f"<code>{wallet_private_key}</code>\n\n"
+                    f"🔍 <b>Your Wallet Address (Public Key):</b>\n"
                     f"<code>{wallet_address}</code>\n\n"
-                    f"💡 <b>Funding Instructions:</b>\n"
-                    f"{funding_instructions}\n\n"
-                    f"⚠️ <b>Keep your private key secure and never share it!</b>",
-                    parse_mode="HTML"
-                )
-            # Check if it's a funding error (legacy format)
-            elif "Insufficient" in error_detail and "USDC" in error_detail:
-                private_key = wallet_data.get("private_key")
-                await processing_msg.edit_text(
-                    f"❌ <b>Bot Initialization Failed</b>\n\n"
-                    f"Error: {error_detail}\n\n"
-                    f"🔑 <b>Your Wallet Private Key:</b>\n"
-                    f"<code>{private_key}</code>\n\n"
-                    f"💡 <b>To fix this:</b>\n"
-                    f"1. Import this private key into MetaMask or your preferred wallet\n"
-                    f"2. Switch to Arbitrum network\n"
-                    f"3. Fund the wallet with USDC and ETH for gas\n"
-                    f"4. Try initializing the bot again\n\n"
-                    f"⚠️ <b>Keep your private key secure and never share it!</b>",
-                    parse_mode="HTML"
+                    f"🚀 <b>Your bot is now initialized and ready to trade!</b>\n\n"
+                    f"⚠️ <b>Keep your private key secure and never share it!</b>\n\n"
+                    f"Use /bots to view all your bots.",
+                    parse_mode="HTML",
                 )
             else:
                 await processing_msg.edit_text(
                     f"❌ <b>Bot Initialization Failed</b>\n\n"
-                    f"Error: {error_detail}\n\n"
-                    f"Please try again later.",
-                    parse_mode="HTML"
+                    f"Error: {result.get('message', 'Unknown error')}\n\n"
+                    f"Please try again later or contact support."
                 )
+        else:
+            await processing_msg.edit_text(
+                f"❌ <b>Bot Initialization Failed</b>\n\n"
+                f"Error: Unknown\n\n"
+                f"Please try again later.",
+                parse_mode="HTML"
+            )
     
     except Exception as e:
         logger.error(f"Error initializing bot from bots list: {e}")
