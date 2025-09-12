@@ -1,3 +1,4 @@
+from asyncio import create_task
 import logging
 from telegram import Update, InlineKeyboardButton, InlineKeyboardMarkup
 from telegram.ext import Application, CommandHandler, CallbackQueryHandler, ContextTypes
@@ -1056,6 +1057,7 @@ async def handle_wallet_name_input(
     # Create wallet via API
     wallet_response = api_client.create_wallet(wallet_data)
     logger.info(f"Create wallet API response: {wallet_response}")
+    logger.info(wallet_response)
 
     if not wallet_response or wallet_response.get("error"):
         error_detail = (
@@ -1088,15 +1090,19 @@ async def handle_wallet_name_input(
     # Success message
     created_wallet = wallet_response
     wallet_id = created_wallet.get("wallet_id", "Unknown")
+    public_key = created_wallet.get("public_key")
+    private_key = created_wallet.get("private_key")
 
     success_text = f"""✅ <b>Wallet Created Successfully!</b>
 
 💼 <b>Name:</b> {wallet_name}
 🆔 <b>Wallet ID:</b> <code>{str(wallet_id)[:8]}...</code>
+🆔 <b>Wallet Address:</b> <code>{str(public_key)}</code>
+🆔 <b>Wallet Private Key:</b> <code>{str(private_key)}</code>
 
 {user.first_name}, your new wallet has been created and is ready to use!
 
-⚠️ <b>Important:</b> Your wallet is securely stored. Never share your private keys with anyone!
+⚠️ <b>Important:</b> Your wallet is securely stored. Never share your private keys with anyone!. You won't be able to see it later
 
 Use /wallets to view all your wallets."""
 
