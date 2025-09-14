@@ -1,0 +1,14 @@
+services:
+  bot:
+    build: .
+    container_name: xtreamly-telegram-bot
+    restart: unless-stopped
+    env_file:
+      - .env
+    volumes:
+      # Mount source code for local development
+      - .:/app
+    command: python dev_watcher.py
+    network_mode: host
+    environment:
+      - API_BASE_URL=http://127.0.0.1:7070/api/v1/
