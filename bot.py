@@ -2919,7 +2919,7 @@ async def initialize_bot_from_bots_list(query, context, bot_id):
             wallet_private_key = result.get("wallet_private_key", "")
             wallet_address = result.get("wallet_address", wallet_data.get("public_key", ""))
             
-            if result.get("status"):
+            if result.get("success"):
                 await processing_msg.edit_text(
                     f"✅ <b>Bot Initialized Successfully!</b>\n\n"
                     f"🤖 <b>Name:</b> {bot_response.get('name')}\n"
