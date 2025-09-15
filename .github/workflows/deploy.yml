@@ -1,101 +1,80 @@
-name: Deploy Telegram Bot to GCP
+name: Build and Deploy to GCP
 
 on:
   push:
     branches:
       - main
+      - deploy
 
 env:
   GCP_PROJECT_ID: xtreamly-ai
-  GCP_REGION: us-central1
-  GCP_ZONE: us-central1-a
-  VM_NAME: telegram-bot-vm
-  GAR_REPOSITORY: telegram-bot
+  GCP_ARTIFACT_REGISTRY_LOCATION: europe-west1
+  GCP_ARTIFACT_REGISTRY_REPOSITORY: xtreamly-telegram-bot
   IMAGE_NAME: xtreamly-telegram-bot
+  GCE_INSTANCE_NAME: telegram-bot-vm
+  GCE_INSTANCE_ZONE: europe-west1-b
 
 jobs:
   build-and-deploy:
+    name: Build and Deploy
     runs-on: ubuntu-latest
-    
-    # Add "id-token" with the intended permissions.
     permissions:
       contents: 'read'
       id-token: 'write'
 
     steps:
-      - name: Checkout code
-        uses: actions/checkout@v4
+    - name: Checkout repository
+      uses: actions/checkout@v4
 
-      - name: Authenticate to Google Cloud
-        id: auth
-        uses: 'google-github-actions/auth@v2'
-        with:
-          workload_identity_provider: ${{ secrets.GCP_WORKLOAD_IDENTITY_PROVIDER }}
-          service_account: ${{ secrets.GCP_SERVICE_ACCOUNT }}
+    - name: Authenticate to Google Cloud
+      uses: 'google-github-actions/auth@v2'
+      with:
+        workload_identity_provider: 'projects/664616721985/locations/global/workloadIdentityPools/github-pool/providers/github-provider'
+        service_account: 'github-actions-sa@xtreamly-ai.iam.gserviceaccount.com'
 
-      - name: Set up gcloud CLI
-        uses: 'google-github-actions/setup-gcloud@v2'
+    - name: Set up gcloud CLI
+      uses: 'google-github-actions/setup-gcloud@v2'
 
-      - name: Set up Docker
-        uses: docker/setup-buildx-action@v3
-      
-      - name: Configure Docker for GAR
-        run: gcloud auth configure-docker ${{ env.GCP_REGION }}-docker.pkg.dev -q
+    - name: Configure Docker
+      run: gcloud auth configure-docker ${{ env.GCP_ARTIFACT_REGISTRY_LOCATION }}-docker.pkg.dev
 
-      - name: Build and push Docker image
-        uses: docker/build-push-action@v5
-        with:
-          context: .
-          push: true
-          tags: ${{ env.GCP_REGION }}-docker.pkg.dev/${{ env.GCP_PROJECT_ID }}/${{ env.GAR_REPOSITORY }}/${{ env.IMAGE_NAME }}:latest
+    - name: Build and Push Docker Image
+      run: |
+        IMAGE_TAG=$(git rev-parse --short HEAD)
+        IMAGE_URL="${{ env.GCP_ARTIFACT_REGISTRY_LOCATION }}-docker.pkg.dev/${{ env.GCP_PROJECT_ID }}/${{ env.GCP_ARTIFACT_REGISTRY_REPOSITORY }}/${{ env.IMAGE_NAME }}:${IMAGE_TAG}"
+        LATEST_IMAGE_URL="${{ env.GCP_ARTIFACT_REGISTRY_LOCATION }}-docker.pkg.dev/${{ env.GCP_PROJECT_ID }}/${{ env.GCP_ARTIFACT_REGISTRY_REPOSITORY }}/${{ env.IMAGE_NAME }}:latest"
+        
+        docker buildx build --platform linux/amd64 -t $IMAGE_URL -t $LATEST_IMAGE_URL --push .
+        
+        echo "Pushed image to $IMAGE_URL and $LATEST_IMAGE_URL"
 
-      - name: Get API URL
-        run: |
-          echo "Getting current API URL..."
-          API_URL=$(gcloud run services list --region=${{ env.GCP_REGION }} --filter='metadata.name:xtreamly-user-management-api' --format='value(status.url)')
-          if [ -z "$API_URL" ]; then
-            echo "API service not found, using fallback URL..."
-            API_URL="https://xtreamly-user-management-api-2xghacgr2a-uc.a.run.app"
-          fi
-          echo "API_URL=$API_URL" >> $GITHUB_ENV
-          echo "API URL: $API_URL"
+    - name: Deploy to Google Compute Engine
+      run: |
+        echo "Getting current API URL..."
+        API_URL=$(gcloud run services list --region=${{ env.GCP_ARTIFACT_REGISTRY_LOCATION }} --filter='metadata.name:xtreamly-user-management-api' --format='value(status.url)')
+        if [ -z "$API_URL" ]; then
+          echo "API service not found. Deployment cannot proceed without a valid API URL."
+          exit 1
+        fi
+        API_BASE_URL="$API_URL/api/v1/"
+        echo "API URL for container: $API_BASE_URL"
 
-      - name: Deploy to VM
-        run: |
-          echo "Executing deployment script on VM..."
-          gcloud compute ssh ${{ env.VM_NAME }} --zone ${{ env.GCP_ZONE }} --project ${{ env.GCP_PROJECT_ID }} --command=" \
-            echo '--- Getting access token for authentication ---' && \
-            ACCESS_TOKEN=\$(curl -H 'Metadata-Flavor: Google' 'http://metadata.google.internal/computeMetadata/v1/instance/service-accounts/default/token' | python3 -c 'import sys, json; print(json.load(sys.stdin)[\"access_token\"])') && \
-            \
-            echo '--- Creating writable docker config directory ---' && \
-            sudo mkdir -p /tmp/.docker && \
-            sudo chmod 777 /tmp/.docker && \
-            export DOCKER_CONFIG=/tmp/.docker && \
-            \
-            echo '--- Authenticating Docker with Artifact Registry ---' && \
-            echo \$ACCESS_TOKEN | sudo -E docker login -u oauth2accesstoken --password-stdin https://${{ env.GCP_REGION }}-docker.pkg.dev && \
-            \
-            echo '--- Pulling latest image ---' && \
-            sudo -E docker pull ${{ env.GCP_REGION }}-docker.pkg.dev/${{ env.GCP_PROJECT_ID }}/${{ env.GAR_REPOSITORY }}/${{ env.IMAGE_NAME }}:latest && \
-            \
-            echo '--- Stopping and removing old container ---' && \
-            sudo docker stop ${{ env.IMAGE_NAME }} || true && \
-            sudo docker rm ${{ env.IMAGE_NAME }} || true && \
-            \
-            echo '--- Fetching bot token from Secret Manager ---' && \
-            TELEGRAM_BOT_TOKEN=\$(curl -H \"Authorization: Bearer \$ACCESS_TOKEN\" 'https://secretmanager.googleapis.com/v1/projects/${{ env.GCP_PROJECT_ID }}/secrets/TELEGRAM_BOT_PROD/versions/latest:access' | python3 -c 'import sys, json, base64; print(base64.b64decode(json.load(sys.stdin)[\"payload\"][\"data\"]).decode())') && \
-            \
-            echo '--- Setting API URL from GitHub Actions ---' && \
-            API_BASE_URL='${{ env.API_URL }}/api/v1/' && \
-            echo \"API URL: \$API_BASE_URL\" && \
-            \
-            echo '--- Starting new container ---' && \
-            sudo docker run -d --restart=always \
-              -e TELEGRAM_BOT_TOKEN=\$TELEGRAM_BOT_TOKEN \
-              -e API_BASE_URL=\$API_BASE_URL \
-              -e ENVIRONMENT=production \
-              --name ${{ env.IMAGE_NAME }} \
-              ${{ env.GCP_REGION }}-docker.pkg.dev/${{ env.GCP_PROJECT_ID }}/${{ env.GAR_REPOSITORY }}/${{ env.IMAGE_NAME }}:latest && \
-            \
-            echo '--- Deployment successful ---'
-          "
+        echo "Fetching Telegram bot token from Secret Manager..."
+        TELEGRAM_BOT_TOKEN=$(gcloud secrets versions access latest --secret="TELEGRAM_BOT_PROD")
+        if [ -z "$TELEGRAM_BOT_TOKEN" ]; then
+          echo "Failed to fetch Telegram bot token from Secret Manager."
+          exit 1
+        fi
+
+        IMAGE_TAG=$(git rev-parse --short HEAD)
+        IMAGE_URL="${{ env.GCP_ARTIFACT_REGISTRY_LOCATION }}-docker.pkg.dev/${{ env.GCP_PROJECT_ID }}/${{ env.GCP_ARTIFACT_REGISTRY_REPOSITORY }}/${{ env.IMAGE_NAME }}:${IMAGE_TAG}"
+        
+        # --- Define All Required Environment Variables for the Container ---
+        ENV_VARS="API_BASE_URL=${API_BASE_URL},"
+        ENV_VARS+="TELEGRAM_BOT_TOKEN=${TELEGRAM_BOT_TOKEN},"
+        ENV_VARS+="ENVIRONMENT=production"
+        
+        gcloud compute instances update-container ${{ env.GCE_INSTANCE_NAME }} \
+          --zone=${{ env.GCE_INSTANCE_ZONE }} \
+          --container-image=$IMAGE_URL \
+          --container-env="$ENV_VARS"
