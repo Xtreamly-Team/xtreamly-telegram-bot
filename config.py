@@ -5,35 +5,16 @@ from dotenv import load_dotenv
 load_dotenv()
 
 # Bot configuration
-BOT_TOKEN = os.getenv('TELEGRAM_BOT_TOKEN')
+BOT_TOKEN = os.getenv("TELEGRAM_BOT_TOKEN")
 
 # API configuration
-ENVIRONMENT = os.getenv('ENVIRONMENT', 'development')
-if ENVIRONMENT == 'production':
-    # Try to get API URL from environment variable first
-    # If not set, fall back to discovering it dynamically
-    API_BASE_URL = os.getenv('API_BASE_URL')
-    if not API_BASE_URL:
-        # Dynamic discovery: query Cloud Run services to find the API
-        import subprocess
-        try:
-            result = subprocess.run([
-                'gcloud', 'run', 'services', 'list', 
-                '--region=us-central1', 
-                '--filter=SERVICE_NAME:xtreamly-user-management-api',
-                '--format=value(status.url)'
-            ], capture_output=True, text=True, timeout=10)
-            if result.returncode == 0 and result.stdout.strip():
-                discovered_url = result.stdout.strip()
-                API_BASE_URL = f"{discovered_url}/api/v1/"
-            else:
-                # Fallback to hardcoded URL
-                API_BASE_URL = 'https://xtreamly-user-management-api-2xghacgr2a-uc.a.run.app/api/v1/'
-        except Exception:
-            # Fallback to hardcoded URL
-                API_BASE_URL = 'https://xtreamly-user-management-api-2xghacgr2a-uc.a.run.app/api/v1/'
-else:
-    API_BASE_URL = os.getenv('API_BASE_URL', 'http://localhost:7070/api/v1/')
+API_BASE_URL = os.getenv("API_BASE_URL")
+
+ENVIRONMENT = os.getenv("ENVIRONMENT", "development")
+
+
+if not API_BASE_URL:
+    raise ValueError("API_BASE_URL environment variable is required!")
 
 # Validate configuration
 if not BOT_TOKEN:

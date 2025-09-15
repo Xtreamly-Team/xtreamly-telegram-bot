@@ -4,7 +4,6 @@ on:
   push:
     branches:
       - main
-      - deploy
 
 env:
   GCP_PROJECT_ID: xtreamly-ai
@@ -19,62 +18,62 @@ jobs:
     name: Build and Deploy
     runs-on: ubuntu-latest
     permissions:
-      contents: 'read'
-      id-token: 'write'
+      contents: "read"
+      id-token: "write"
 
     steps:
-    - name: Checkout repository
-      uses: actions/checkout@v4
+      - name: Checkout repository
+        uses: actions/checkout@v4
 
-    - name: Authenticate to Google Cloud
-      uses: 'google-github-actions/auth@v2'
-      with:
-        workload_identity_provider: 'projects/664616721985/locations/global/workloadIdentityPools/github-pool/providers/github-provider'
-        service_account: 'github-actions-sa@xtreamly-ai.iam.gserviceaccount.com'
+      - name: Authenticate to Google Cloud
+        uses: "google-github-actions/auth@v2"
+        with:
+          workload_identity_provider: "projects/664616721985/locations/global/workloadIdentityPools/github-pool/providers/github-provider"
+          service_account: "github-actions-sa@xtreamly-ai.iam.gserviceaccount.com"
 
-    - name: Set up gcloud CLI
-      uses: 'google-github-actions/setup-gcloud@v2'
+      - name: Set up gcloud CLI
+        uses: "google-github-actions/setup-gcloud@v2"
 
-    - name: Configure Docker
-      run: gcloud auth configure-docker ${{ env.GCP_ARTIFACT_REGISTRY_LOCATION }}-docker.pkg.dev
+      - name: Configure Docker
+        run: gcloud auth configure-docker ${{ env.GCP_ARTIFACT_REGISTRY_LOCATION }}-docker.pkg.dev
 
-    - name: Build and Push Docker Image
-      run: |
-        IMAGE_TAG=$(git rev-parse --short HEAD)
-        IMAGE_URL="${{ env.GCP_ARTIFACT_REGISTRY_LOCATION }}-docker.pkg.dev/${{ env.GCP_PROJECT_ID }}/${{ env.GCP_ARTIFACT_REGISTRY_REPOSITORY }}/${{ env.IMAGE_NAME }}:${IMAGE_TAG}"
-        LATEST_IMAGE_URL="${{ env.GCP_ARTIFACT_REGISTRY_LOCATION }}-docker.pkg.dev/${{ env.GCP_PROJECT_ID }}/${{ env.GCP_ARTIFACT_REGISTRY_REPOSITORY }}/${{ env.IMAGE_NAME }}:latest"
-        
-        docker buildx build --platform linux/amd64 -t $IMAGE_URL -t $LATEST_IMAGE_URL --push .
-        
-        echo "Pushed image to $IMAGE_URL and $LATEST_IMAGE_URL"
+      - name: Build and Push Docker Image
+        run: |
+          IMAGE_TAG=$(git rev-parse --short HEAD)
+          IMAGE_URL="${{ env.GCP_ARTIFACT_REGISTRY_LOCATION }}-docker.pkg.dev/${{ env.GCP_PROJECT_ID }}/${{ env.GCP_ARTIFACT_REGISTRY_REPOSITORY }}/${{ env.IMAGE_NAME }}:${IMAGE_TAG}"
+          LATEST_IMAGE_URL="${{ env.GCP_ARTIFACT_REGISTRY_LOCATION }}-docker.pkg.dev/${{ env.GCP_PROJECT_ID }}/${{ env.GCP_ARTIFACT_REGISTRY_REPOSITORY }}/${{ env.IMAGE_NAME }}:latest"
 
-    - name: Deploy to Google Compute Engine
-      run: |
-        echo "Getting current API URL..."
-        API_URL=$(gcloud run services list --region=${{ env.GCP_ARTIFACT_REGISTRY_LOCATION }} --filter='metadata.name:xtreamly-user-management-api' --format='value(status.url)')
-        if [ -z "$API_URL" ]; then
-          echo "API service not found. Deployment cannot proceed without a valid API URL."
-          exit 1
-        fi
-        API_BASE_URL="$API_URL/api/v1/"
-        echo "API URL for container: $API_BASE_URL"
+          docker buildx build --platform linux/amd64 -t $IMAGE_URL -t $LATEST_IMAGE_URL --push .
 
-        echo "Fetching Telegram bot token from Secret Manager..."
-        TELEGRAM_BOT_TOKEN=$(gcloud secrets versions access latest --secret="TELEGRAM_BOT_PROD")
-        if [ -z "$TELEGRAM_BOT_TOKEN" ]; then
-          echo "Failed to fetch Telegram bot token from Secret Manager."
-          exit 1
-        fi
+          echo "Pushed image to $IMAGE_URL and $LATEST_IMAGE_URL"
 
-        IMAGE_TAG=$(git rev-parse --short HEAD)
-        IMAGE_URL="${{ env.GCP_ARTIFACT_REGISTRY_LOCATION }}-docker.pkg.dev/${{ env.GCP_PROJECT_ID }}/${{ env.GCP_ARTIFACT_REGISTRY_REPOSITORY }}/${{ env.IMAGE_NAME }}:${IMAGE_TAG}"
-        
-        # --- Define All Required Environment Variables for the Container ---
-        ENV_VARS="API_BASE_URL=${API_BASE_URL},"
-        ENV_VARS+="TELEGRAM_BOT_TOKEN=${TELEGRAM_BOT_TOKEN},"
-        ENV_VARS+="ENVIRONMENT=production"
-        
-        gcloud compute instances update-container ${{ env.GCE_INSTANCE_NAME }} \
-          --zone=${{ env.GCE_INSTANCE_ZONE }} \
-          --container-image=$IMAGE_URL \
-          --container-env="$ENV_VARS"
+      - name: Deploy to Google Compute Engine
+        run: |
+          echo "Getting current API URL..."
+          API_URL=$(gcloud run services list --region=${{ env.GCP_ARTIFACT_REGISTRY_LOCATION }} --filter='metadata.name:xtreamly-user-management-api' --format='value(status.url)')
+          if [ -z "$API_URL" ]; then
+            echo "API service not found. Deployment cannot proceed without a valid API URL."
+            exit 1
+          fi
+          API_BASE_URL="$API_URL/api/v1/"
+          echo "API URL for container: $API_BASE_URL"
+
+          echo "Fetching Telegram bot token from Secret Manager..."
+          TELEGRAM_BOT_TOKEN=$(gcloud secrets versions access latest --secret="TELEGRAM_BOT_PROD")
+          if [ -z "$TELEGRAM_BOT_TOKEN" ]; then
+            echo "Failed to fetch Telegram bot token from Secret Manager."
+            exit 1
+          fi
+
+          IMAGE_TAG=$(git rev-parse --short HEAD)
+          IMAGE_URL="${{ env.GCP_ARTIFACT_REGISTRY_LOCATION }}-docker.pkg.dev/${{ env.GCP_PROJECT_ID }}/${{ env.GCP_ARTIFACT_REGISTRY_REPOSITORY }}/${{ env.IMAGE_NAME }}:${IMAGE_TAG}"
+
+          # --- Define All Required Environment Variables for the Container ---
+          ENV_VARS="API_BASE_URL=${API_BASE_URL},"
+          ENV_VARS+="TELEGRAM_BOT_TOKEN=${TELEGRAM_BOT_TOKEN},"
+          ENV_VARS+="ENVIRONMENT=production"
+
+          gcloud compute instances update-container ${{ env.GCE_INSTANCE_NAME }} \
+            --zone=${{ env.GCE_INSTANCE_ZONE }} \
+            --container-image=$IMAGE_URL \
+            --container-env="$ENV_VARS"
