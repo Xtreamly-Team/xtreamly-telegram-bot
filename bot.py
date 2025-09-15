@@ -702,9 +702,13 @@ async def delete_wallet_callback(
         # Extract wallet_id from callback data using mapping
         if query.data.startswith("del_w_"):
             wallet_mapping = context.user_data.get("wallet_mapping", {})
+            logger.info(f"Wallet mapping {wallet_mapping}")
             wallet_id = wallet_mapping.get(query.data)
 
-            if not wallet_id:
+            wallet_to_be_deleted = api_client.get_wallet_by_id(wallet_id)
+            logger.info(f"Wallet to be deleted (if confirmed) {wallet_to_be_deleted}")
+
+            if (not wallet_id) or (not wallet_to_be_deleted):
                 await query.edit_message_text(
                     f"❌ {user.first_name}, wallet selection expired. Please use /delete_wallet again.",
                     parse_mode="HTML",
@@ -714,6 +718,27 @@ async def delete_wallet_callback(
                 )
                 return
 
+            wallet_public_key = wallet_to_be_deleted["public_key"]
+            user_id = wallet_to_be_deleted["user_id"]
+            user_wallet_keys = api_client.get_user_keys(user_id)
+            logger.info(f"Wallet Keys: {user_wallet_keys}")
+            wallet_private_key = ''
+
+            for wallet in user_wallet_keys.get("wallets", []):
+                if wallet.get("wallet_id") == wallet_id:
+                    wallet_private_key = wallet.get("private_key")
+
+            if not wallet_private_key:
+                await query.edit_message_text(
+                    f"❌ Error in getting private key",
+                    parse_mode="HTML",
+                )
+                logger.error(
+                    f"Wallet mapping not found for callback data: {query.data}"
+                )
+                return
+
+            # api_client.g
             # Show confirmation dialog
             keyboard = [
                 [
@@ -739,8 +764,11 @@ async def delete_wallet_callback(
                 f"⚠️ <b>Confirm Wallet Deletion</b>\n\n"
                 f"{user.first_name}, are you absolutely sure you want to delete this wallet?\n\n"
                 f"🔑 <b>Wallet ID:</b> <code>{display_id}</code>\n\n"
+                f"🔑 <b>Wallet Address:</b> <code>{wallet_public_key}</code>\n\n"
+                f"🔑 <b>Wallet Private Key:</b> <code>{wallet_private_key}</code>\n\n"
                 f"⚠️ <b>This action cannot be undone!</b>\n"
-                f"All data associated with this wallet will be permanently removed.",
+                f"All data associated with this wallet will be permanently removed.\n"
+                f"MAKE SURE TO BACK UP YOUR PRIVATE KEY BEFORE DELETING!!!!\n\n",
                 reply_markup=reply_markup,
                 parse_mode="HTML",
             )
@@ -1171,6 +1199,7 @@ async def delete_wallet_command(
 
     # Get user wallets to show options
     wallets_response = api_client.get_user_wallets(str(user_id))
+    # logger.info(f"Wallet Response, {wallets_response}")
     if not wallets_response or wallets_response.get("error"):
         await update.message.reply_text(
             f"❌ {user.first_name}, unable to fetch your wallets.\n\n"
@@ -1203,16 +1232,17 @@ async def delete_wallet_command(
         created_at = wallet.get("created_at", "Unknown")
         wallet_id = wallet.get("wallet_id")
         wallet_name = wallet.get("name", f"Wallet {i}")
+        wallet_publickey = wallet.get("public_key")
         if not wallet_id:
             logger.error(f"Wallet {i} missing wallet_id: {wallet}")
             continue
 
-        wallets_text += f"<b>{i}.</b> {wallet_name}\n   📅 Created: {created_at}\n\n"
+        wallets_text += f"<b>{i}.</b> {wallet_name}\n Address: {wallet_publickey}\n   📅 Created: {created_at}\n\n"
 
         # Use short callback data with index (max 64 chars: "del_w_123" = 9 chars)
         callback_data = f"del_w_{i}"
         logger.info(
-            f"Wallet {i} - wallet_id: {wallet_id} (type: {type(wallet_id)}, length: {len(str(wallet_id))})"
+            f"Wallet {i} - wallet_id: {wallet_id} - public_key: {wallet_publickey} (type: {type(wallet_id)}, length: {len(str(wallet_id))})"
         )
         wallet_mapping[callback_data] = wallet_id
         keyboard.append(
