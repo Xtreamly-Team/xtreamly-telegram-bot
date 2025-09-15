@@ -132,3 +132,4 @@ We use `uv` for faster package installation and Docker Compose for local develop
     - Send `/help` to see available commands
 
 The bot will run locally and you can see all logs in your terminal. Press `Ctrl+C` to stop.
+# VM moved to Europe region
