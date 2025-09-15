@@ -916,6 +916,7 @@ Use /create_wallet to create your first wallet!"""
 
 """
         for i, wallet in enumerate(wallets, 1):
+            logger.info(f"{i}- Wallet Directory: {wallet}")
             created_at = wallet.get("created_at", "Unknown")
             # Ensure created_at doesn't contain HTML or special characters
             if isinstance(created_at, str):
@@ -923,6 +924,7 @@ Use /create_wallet to create your first wallet!"""
 
             wallet_id = wallet.get("wallet_id", "Unknown")
             wallet_name = wallet.get("name", f"Wallet {i}")
+            wallet_public_key = wallet.get("public_key")
             # Show only first 8 chars of wallet_id for display
             display_id = (
                 f"{str(wallet_id)[:8]}..."
@@ -943,6 +945,7 @@ Use /create_wallet to create your first wallet!"""
             )
 
             wallets_text += f"""<b>{i}. {wallet_name}</b> {status_icon}
+   🆔 Address: <code>{wallet_public_key}</code>
    📊 Status: {status_text}
    📅 Created: {created_at}
 
