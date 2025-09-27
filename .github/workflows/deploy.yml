@@ -49,6 +49,16 @@ jobs:
 
       - name: Deploy to Google Compute Engine
         run: |
+          echo "Setting startup script to install Ops Agent..."
+          echo '#!/bin/bash
+          # Installs the Ops Agent
+          curl -sSO https://dl.google.com/cloudagents/add-google-cloud-ops-agent-repo.sh
+          sudo bash add-google-cloud-ops-agent-repo.sh --also-install' > /tmp/startup_script.sh
+
+          gcloud compute instances add-metadata ${{ env.GCE_INSTANCE_NAME }} \
+            --zone=${{ env.GCE_INSTANCE_ZONE }} \
+            --metadata-from-file startup-script=/tmp/startup_script.sh
+
           echo "Getting current API URL..."
           API_URL=$(gcloud run services list --region=${{ env.GCP_ARTIFACT_REGISTRY_LOCATION }} --filter='metadata.name:xtreamly-user-management-api' --format='value(status.url)')
           if [ -z "$API_URL" ]; then
