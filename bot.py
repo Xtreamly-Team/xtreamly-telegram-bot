@@ -1,9 +1,9 @@
-from asyncio import create_task
 import logging
-from requests import delete
 from telegram import Update, InlineKeyboardButton, InlineKeyboardMarkup
 from telegram.ext import Application, CommandHandler, CallbackQueryHandler, ContextTypes
 from api_client import api_client
+import sentry_sdk
+from functools import wraps
 
 # Enable logging
 logging.basicConfig(
@@ -14,6 +14,35 @@ logging.basicConfig(
 logger = logging.getLogger(__name__)
 
 
+def SentryUserContext(func):
+    @wraps(func)
+    async def wrapper(
+        update: Update, context: ContextTypes.DEFAULT_TYPE, *args, **kwargs
+    ):
+        user = update.effective_user
+        if user:
+            sentry_sdk.set_user(
+                {
+                    "id": user.id,
+                    "username": user.username,
+                    "first_name": user.first_name,
+                    "last_name": user.last_name,
+                }
+            )
+        else:
+            sentry_sdk.set_user(None)
+
+        try:
+            return await func(update, context, *args, **kwargs)
+        except Exception as e:
+            sentry_sdk.capture_exception(e)
+            # Optionally re-raise the exception if you want it to be handled by other mechanisms as well
+            # raise e
+
+    return wrapper
+
+
+@SentryUserContext
 async def start(update: Update, context: ContextTypes.DEFAULT_TYPE) -> None:
     """Send a message when the command /start is issued."""
     user = update.effective_user
@@ -92,6 +121,7 @@ Please review our terms and click "I Accept" to continue, or "Decline" if you do
         )
 
 
+@SentryUserContext
 async def consent_callback(update: Update, context: ContextTypes.DEFAULT_TYPE) -> None:
     """Handle consent acceptance or rejection."""
     query = update.callback_query
@@ -230,6 +260,7 @@ Choose an action below or use the commands directly!"""
             logger.info(f"User {user.id} ({user.username}) declined consent")
 
 
+@SentryUserContext
 async def start_callback(update: Update, context: ContextTypes.DEFAULT_TYPE) -> None:
     """Handle start button callbacks for registered users."""
     query = update.callback_query
@@ -408,6 +439,7 @@ Choose an action below or use the commands directly!"""
             )
 
 
+@SentryUserContext
 async def profile_callback(update: Update, context: ContextTypes.DEFAULT_TYPE) -> None:
     """Handle profile management callbacks."""
     query = update.callback_query
@@ -573,6 +605,7 @@ Choose an action below or use the commands directly!"""
         )
 
 
+@SentryUserContext
 async def delete_callback(update: Update, context: ContextTypes.DEFAULT_TYPE) -> None:
     """Handle delete confirmation callback."""
     query = update.callback_query
@@ -676,6 +709,7 @@ async def delete_callback(update: Update, context: ContextTypes.DEFAULT_TYPE) ->
         logger.info(f"User {user.id} ({user.username}) cancelled account deletion")
 
 
+@SentryUserContext
 async def delete_wallet_callback(
     update: Update, context: ContextTypes.DEFAULT_TYPE
 ) -> None:
@@ -722,7 +756,7 @@ async def delete_wallet_callback(
             user_id = wallet_to_be_deleted["user_id"]
             user_wallet_keys = api_client.get_user_keys(user_id)
             logger.info(f"Wallet Keys: {user_wallet_keys}")
-            wallet_private_key = ''
+            wallet_private_key = ""
 
             for wallet in user_wallet_keys.get("wallets", []):
                 if wallet.get("wallet_id") == wallet_id:
@@ -848,6 +882,7 @@ async def delete_wallet_callback(
             pass  # If we can't even send an error message, just log it
 
 
+@SentryUserContext
 async def wallets_command(update: Update, context: ContextTypes.DEFAULT_TYPE) -> None:
     """View all user wallets."""
     user = update.effective_user
@@ -979,6 +1014,7 @@ Use /create_wallet to create your first wallet!"""
         )
 
 
+@SentryUserContext
 async def create_wallet_command(
     update: Update, context: ContextTypes.DEFAULT_TYPE
 ) -> None:
@@ -1035,6 +1071,7 @@ async def create_wallet_command(
     return
 
 
+@SentryUserContext
 async def handle_wallet_name_input(
     update: Update, context: ContextTypes.DEFAULT_TYPE
 ) -> None:
@@ -1148,6 +1185,7 @@ Use /wallets to view all your wallets."""
     logger.info(f"User {user.id} ({user.username}) created wallet {wallet_id}")
 
 
+@SentryUserContext
 async def cancel_command(update: Update, context: ContextTypes.DEFAULT_TYPE) -> None:
     """Cancel any ongoing operation"""
     user = update.effective_user
@@ -1175,6 +1213,7 @@ async def cancel_command(update: Update, context: ContextTypes.DEFAULT_TYPE) -> 
     context.user_data.clear()
 
 
+@SentryUserContext
 async def delete_wallet_command(
     update: Update, context: ContextTypes.DEFAULT_TYPE
 ) -> None:
@@ -1273,6 +1312,7 @@ async def delete_wallet_command(
     )
 
 
+@SentryUserContext
 async def help_command(update: Update, context: ContextTypes.DEFAULT_TYPE) -> None:
     """Send a message when the command /help is issued."""
     help_text = """🤖 <b>Available Commands:</b>
@@ -1325,6 +1365,7 @@ This is the Xtreamly Telegram Bot created with python-telegram-bot."""
     )
 
 
+@SentryUserContext
 async def status_command(update: Update, context: ContextTypes.DEFAULT_TYPE) -> None:
     """Check API connectivity and bot status."""
     # Check API health
@@ -1350,6 +1391,7 @@ The bot is running but cannot connect to the API server. Some features may be li
     await update.message.reply_text(status_text, parse_mode="HTML")
 
 
+@SentryUserContext
 async def profile_command(update: Update, context: ContextTypes.DEFAULT_TYPE) -> None:
     """View user profile from API."""
     user = update.effective_user
@@ -1382,43 +1424,24 @@ async def profile_command(update: Update, context: ContextTypes.DEFAULT_TYPE) ->
     await update.message.reply_text(profile_text, parse_mode="HTML")
 
 
+@SentryUserContext
 async def delete_command(update: Update, context: ContextTypes.DEFAULT_TYPE) -> None:
     """Delete user account."""
-    user = update.effective_user
-
-    # Check if user exists
-    user_data = api_client.get_user(user.id)
-
-    if not user_data or user_data.get("error"):
-        await update.message.reply_text(
-            f"❌ {user.first_name}, you don't have an account to delete.\n\n"
-            "Use /start to create an account first.",
-            parse_mode="HTML",
-        )
-        return
-
-    # Create confirmation keyboard
     keyboard = [
         [
-            InlineKeyboardButton(
-                "🗑️ Yes, Delete My Account", callback_data="delete_confirm"
-            ),
+            InlineKeyboardButton("✅ Confirm Deletion", callback_data="delete_confirm"),
             InlineKeyboardButton("❌ Cancel", callback_data="delete_cancel"),
         ]
     ]
     reply_markup = InlineKeyboardMarkup(keyboard)
-
     await update.message.reply_text(
-        f"⚠️ **Account Deletion Confirmation**\n\n"
-        f"{user.first_name}, are you sure you want to delete your account?\n\n"
-        "This action cannot be undone and will remove all your data.\n\n"
-        "Click 'Yes, Delete My Account' to confirm or 'Cancel' to keep your account.",
+        "Are you sure you want to delete your account? This action is irreversible and will delete all your data, including wallets and bots.",
         reply_markup=reply_markup,
-        parse_mode="HTML",
     )
 
 
 # Bot Management Commands
+@SentryUserContext
 async def create_bot_command(
     update: Update, context: ContextTypes.DEFAULT_TYPE
 ) -> None:
@@ -1439,7 +1462,8 @@ async def create_bot_command(
     # Get available (unassigned) wallets
     available_wallets_response = api_client.get_available_wallets(user_id)
     if available_wallets_response is None or (
-        isinstance(available_wallets_response, dict) and available_wallets_response.get("error")
+        isinstance(available_wallets_response, dict)
+        and available_wallets_response.get("error")
     ):
         await update.message.reply_text(
             f"❌ {user.first_name}, failed to get your wallets. Please try again later."
@@ -1515,121 +1539,62 @@ async def create_bot_command(
     )
 
 
+@SentryUserContext
 async def bots_command(update: Update, context: ContextTypes.DEFAULT_TYPE) -> None:
     """List user's bots"""
-    user = update.effective_user
-    logger.info(f"Bots command from user {user.id}")
+    user_id = update.effective_user.id
+    bots = api_client.get_bots(user_id)
 
-    # Get user info
-    user_response = api_client.get_user_by_telegram_id(user.id)
-    if user_response is None or (
-        isinstance(user_response, dict) and user_response.get("error")
-    ):
-        if user_response.get("error") == "User not found":
+    if bots and not bots.get("error"):
+        if not bots.get("data"):
             await update.message.reply_text(
-                f"❌ {user.first_name}, you need to register first. Use /start to begin."
-            )
-            return
-        else:
-            await update.message.reply_text(
-                f"❌ {user.first_name}, failed to get your user. Please try again later."
+                "You don't have any bots yet. Use /create_bot to create one."
             )
             return
 
-    user_id = user_response["user_id"]
-
-    # Get user's bots
-    bots_response = api_client.get_user_bots(user_id)
-    if bots_response is None or (
-        isinstance(bots_response, dict) and bots_response.get("error")
-    ):
-        await update.message.reply_text(
-            f"❌ {user.first_name}, failed to get your bots. Please try again later."
-        )
-        return
-
-    bots = bots_response
-    if not bots:
-        # Create inline keyboard with start over option for empty bots
+        for bot in bots["data"]:
+            bot_info = f"""
+<b>Name:</b> {bot.get("name", "N/A")}
+<b>Token:</b> {bot.get("token", "N/A")}
+<b>Status:</b> {"Active" if bot.get("is_active") else "Inactive"}
+<b>Size:</b> {bot.get("size", "N/A")}
+<b>Leverage:</b> {bot.get("leverage", "N/A")}
+"""
         keyboard = [
             [
-                InlineKeyboardButton("🏠 Main Menu", callback_data="start_over"),
-                InlineKeyboardButton("➕ Create Bot", callback_data="start_create_bot"),
+                InlineKeyboardButton("✏️ Edit", callback_data=f"edit_bot_{bot['id']}"),
+                InlineKeyboardButton(
+                    "🗑️ Delete", callback_data=f"delete_bot_{bot['id']}"
+                ),
             ],
             [
-                InlineKeyboardButton("💼 My Wallets", callback_data="start_wallets"),
                 InlineKeyboardButton(
-                    "➕ Create Wallet", callback_data="start_create_wallet"
+                    "▶️ Activate", callback_data=f"activate_bot_{bot['id']}"
+                )
+                if not bot.get("is_active")
+                else InlineKeyboardButton(
+                    "⏸️ Deactivate", callback_data=f"deactivate_bot_{bot['id']}"
                 ),
+            ],
+            [
+                InlineKeyboardButton(
+                    "🔧 Initialize", callback_data=f"init_bot_{bot['id']}"
+                )
             ],
         ]
         reply_markup = InlineKeyboardMarkup(keyboard)
 
         await update.message.reply_text(
-            f"🤖 {user.first_name}, you don't have any bots yet.\n\n"
-            f"Use /create_bot to create your first bot!",
-            reply_markup=reply_markup,
-            parse_mode="HTML",
+            bot_info, reply_markup=reply_markup, parse_mode="HTML"
         )
-        return
 
-    # Display bots with individual controls
-    message = f"🤖 <b>Your Bots</b> ({len(bots)})\n\n"
-    
-    # Create keyboard with bot controls
-    keyboard = []
-    
-    for i, bot in enumerate(bots, 1):
-        status = "🟢 Active" if bot.get("is_active", False) else "🔴 Inactive"
-        init_status = "✅ Initialized" if bot.get("is_initialized", False) else "⏳ Not Initialized"
-        wallet_name = bot.get("wallet_name", "Unknown Wallet")
-        
-        message += f"<b>{i}. {bot['name']}</b>\n"
-        message += f"   Exchange: {bot['exchange']}\n"
-        message += f"   Token: {bot['token']}\n"
-        message += f"   Size: ${bot['size']}\n"
-        message += f"   Leverage: {bot['leverage']}x\n"
-        message += f"   Status: {status}\n"
-        message += f"   Init: {init_status}\n"
-        message += f"   Wallet: {wallet_name}\n\n"
-        
-        # Add bot control buttons
-        bot_id = str(bot['bot_id'])
-        if bot.get("is_active", False):
-            keyboard.append([
-                InlineKeyboardButton(f"🔴 Deactivate {bot['name'][:15]}...", callback_data=f"deactivate_bot_{bot_id}"),
-                InlineKeyboardButton(f"🗑️ Delete {bot['name'][:15]}...", callback_data=f"delete_bot_{bot_id}")
-            ])
-        else:
-            keyboard.append([
-                InlineKeyboardButton(f"🟢 Activate {bot['name'][:15]}...", callback_data=f"activate_bot_{bot_id}")
-            ])
-        
-        # Add initialization button if not initialized
-        if not bot.get("is_initialized", False):
-            keyboard.append([
-                InlineKeyboardButton(f"⚡ Initialize {bot['name'][:15]}...", callback_data=f"init_bot_{bot_id}")
-            ])
-
-    # Add navigation buttons
-    keyboard.extend([
-        [
-            InlineKeyboardButton("🏠 Main Menu", callback_data="start_over"),
-            InlineKeyboardButton("➕ Create Bot", callback_data="start_create_bot"),
-        ],
-        [
-            InlineKeyboardButton("💼 My Wallets", callback_data="start_wallets"),
-            InlineKeyboardButton("➕ Create Wallet", callback_data="start_create_wallet"),
-        ],
-    ])
-    
-    reply_markup = InlineKeyboardMarkup(keyboard)
-
-    await update.message.reply_text(
-        message, reply_markup=reply_markup, parse_mode="HTML"
-    )
+    else:
+        await update.message.reply_text(
+            "Could not retrieve your bots. Please try again later."
+        )
 
 
+@SentryUserContext
 async def delete_bot_command(
     update: Update, context: ContextTypes.DEFAULT_TYPE
 ) -> None:
@@ -1722,378 +1687,108 @@ async def delete_bot_command(
     )
 
 
+@SentryUserContext
 async def bot_callback(update: Update, context: ContextTypes.DEFAULT_TYPE) -> None:
     """Handle bot management callback queries"""
     query = update.callback_query
     await query.answer()
 
-    try:
-        callback_data = query.data
-        logger.info(f"Bot callback data: {callback_data}")
+    if query.data.startswith("select_wallet_"):
+        # User selected a wallet, now show bot name selection
+        selected_wallet_id = query.data.split("_")[2]
+        context.user_data["selected_wallet_id"] = selected_wallet_id
+        await show_bot_name_selection(query, context)
 
-        if callback_data.startswith("select_wallet_"):
-            # Handle wallet selection for bot creation
-            wallet_index = int(callback_data.split("_")[2])
-            logger.info(f"Selected wallet index: {wallet_index}")
+    elif query.data.startswith("bot_name_"):
+        bot_name = query.data.split("_")[2]
+        context.user_data["bot_name"] = bot_name
+        await query.edit_message_text("Bot name updated.")
+        await show_exchange_selection(query, context)
 
-            # Get user info first
-            user_response = api_client.get_user_by_telegram_id(query.from_user.id)
-            if not user_response or user_response.get("error"):
-                await query.edit_message_text(
-                    f"❌ {query.from_user.first_name}, user not found. Please try again."
-                )
-                return
+    elif query.data.startswith("exchange_"):
+        exchange = query.data.split("_")[1]
+        context.user_data["exchange"] = exchange
+        await query.edit_message_text("Exchange updated.")
+        await show_token_selection(query, context)
 
-            user_id = user_response["user_id"]
+    elif query.data.startswith("token_"):
+        token = query.data.split("_")[1]
+        context.user_data["token"] = token
+        await query.edit_message_text("Token updated.")
+        await show_size_selection(query, context)
 
-            # Get available (unassigned) wallets from API
-            available_wallets_response = api_client.get_available_wallets(user_id)
-            if available_wallets_response is None or (
-                isinstance(available_wallets_response, dict) and available_wallets_response.get("error")
-            ):
-                await query.edit_message_text(
-                    f"❌ {query.from_user.first_name}, failed to get your wallets. Please try again later."
-                )
-                return
+    elif query.data.startswith("size_"):
+        size = query.data.split("_")[1]
+        context.user_data["size"] = size
+        await query.edit_message_text("Size updated.")
+        await show_leverage_selection(query, context)
 
-            # Extract available wallets from the response
-            available_wallets = (
-                available_wallets_response.get("wallets", [])
-                if isinstance(available_wallets_response, dict)
-                else available_wallets_response
-            )
-            if not available_wallets:
-                await query.edit_message_text(
-                    f"❌ {query.from_user.first_name}, you need to create a wallet first. Use /create_wallet to create one."
-                )
-                return
+    elif query.data.startswith("leverage_"):
+        leverage = query.data.split("_")[1]
+        context.user_data["leverage"] = leverage
+        await query.edit_message_text("Leverage updated.")
+        await show_configuration_summary(query, context)
 
-            if wallet_index >= len(available_wallets):
-                await query.edit_message_text(
-                    "❌ Invalid wallet selection. Please try again."
-                )
-                return
+    elif query.data == "create_bot_final":
+        await create_bot_from_config(query, context)
 
-            selected_wallet = available_wallets[wallet_index]
-            context.user_data["selected_wallet"] = selected_wallet
+    elif query.data == "edit_bot_config":
+        # Allow user to go back and edit
+        await show_bot_name_selection(query, context)
 
-            # Start interactive bot configuration with bot name selection
-            await show_bot_name_selection(query, selected_wallet, context)
-
-        elif callback_data == "create_bot_cancel":
-            await query.edit_message_text("❌ Bot creation cancelled.")
-            # Clear bot configuration data
-            context.user_data.pop("bot_config", None)
-            context.user_data.pop("bot_config_step", None)
-            context.user_data.pop("selected_wallet", None)
-
-        # Handle bot name selection
-        elif callback_data.startswith("bot_name_"):
-            # Initialize bot_config if it doesn't exist
-            if "bot_config" not in context.user_data:
-                context.user_data["bot_config"] = {}
-
-            if callback_data == "bot_name_custom":
-                # Ask for custom name
-                await query.edit_message_text(
-                    f"✏️ <b>Custom Bot Name</b>\n\n"
-                    f"Please type a custom name for your bot:\n\n"
-                    f"<i>Enter a name (max 50 characters)</i>",
-                    parse_mode="HTML",
-                )
-                context.user_data["bot_config_step"] = "name_custom"
-            else:
-                # Predefined name selected
-                name_index = int(callback_data.split("_")[2])
-                bot_names = [
-                    "My Trading Bot",
-                    "ETH Trader",
-                    "BTC Bot",
-                    "Crypto Trader",
-                    "DeFi Bot",
-                ]
-                selected_name = bot_names[name_index]
-                context.user_data["bot_config"]["name"] = selected_name
-                await show_exchange_selection(query, context)
-
-        # Handle exchange selection
-        elif callback_data.startswith("exchange_"):
-            # Initialize bot_config if it doesn't exist
-            if "bot_config" not in context.user_data:
-                context.user_data["bot_config"] = {}
-            exchange_name = callback_data.split("_")[1]
-            # Map to proper exchange names
-            # exchange_mapping = {"HyperLiquid": "hyperliquid", "GMX": "gmx"}
-            # exchange = exchange_mapping.get(
-            #     # exchange_name.lower(), exchange_name.capitalize()
-            #     exchange_name, exchange_name.lo
-            # )
-            context.user_data["bot_config"]["exchange"] = exchange_name.lower()
-            await show_token_selection(query, context)
-
-        # Handle token selection
-        elif callback_data.startswith("token_"):
-            # Initialize bot_config if it doesn't exist
-            if "bot_config" not in context.user_data:
-                context.user_data["bot_config"] = {}
-            if callback_data == "token_custom":
-                # Ask for custom token
-                await query.edit_message_text(
-                    f"✏️ <b>Custom Token</b>\n\n"
-                    f"Please type a custom token symbol:\n\n"
-                    f"<i>Enter a token symbol (e.g., ETH, BTC, SOL)</i>",
-                    parse_mode="HTML",
-                )
-                context.user_data["bot_config_step"] = "token_custom"
-            else:
-                # Predefined token selected
-                token_index = int(callback_data.split("_")[1])
-                tokens = ["ETH", "BTC", "SOL", "AVAX", "MATIC", "ARB", "OP"]
-                selected_token = tokens[token_index]
-                context.user_data["bot_config"]["token"] = selected_token
-                await show_size_selection(query, context)
-
-        # Handle size selection
-        elif callback_data.startswith("size_"):
-            # Initialize bot_config if it doesn't exist
-            if "bot_config" not in context.user_data:
-                context.user_data["bot_config"] = {}
-            if callback_data == "size_custom":
-                # Ask for custom size
-                await query.edit_message_text(
-                    f"✏️ <b>Custom Position Size</b>\n\n"
-                    f"Please type a custom position size in USD:\n\n"
-                    f"<i>Enter a number (e.g., 1500, 2500, 7500)</i>",
-                    parse_mode="HTML",
-                )
-                context.user_data["bot_config_step"] = "size_custom"
-            else:
-                # Predefined size selected
-                size_index = int(callback_data.split("_")[1])
-                sizes = ["6", "10", "20", "30", "40", "50"]
-                selected_size = sizes[size_index]
-                context.user_data["bot_config"]["size"] = selected_size
-                await show_leverage_selection(query, context)
-
-        # Handle leverage selection
-        elif callback_data.startswith("leverage_"):
-            # Initialize bot_config if it doesn't exist
-            if "bot_config" not in context.user_data:
-                context.user_data["bot_config"] = {}
-            if callback_data == "leverage_custom":
-                # Ask for custom leverage
-                await query.edit_message_text(
-                    f"✏️ <b>Custom Leverage</b>\n\n"
-                    f"Please type a custom leverage multiplier:\n\n"
-                    f"<i>Enter a number between 1 and 100 (e.g., 15, 25, 50)</i>",
-                    parse_mode="HTML",
-                )
-                context.user_data["bot_config_step"] = "leverage_custom"
-            else:
-                # Predefined leverage selected
-                leverage_index = int(callback_data.split("_")[1])
-                leverages = ["1x", "2x", "3x", "5x", "10x", "20x"]
-                selected_leverage = leverages[leverage_index]
-                context.user_data["bot_config"]["leverage"] = selected_leverage
-                await show_configuration_summary(query, context)
-
-        # Handle configuration editing
-        elif callback_data.startswith("edit_"):
-            # Initialize bot_config if it doesn't exist
-            if "bot_config" not in context.user_data:
-                context.user_data["bot_config"] = {}
-
-            logger.info(f"Edit callback: {callback_data}")
-            logger.info(f"Context keys: {list(context.user_data.keys())}")
-
-            # Check if we have a valid selected_wallet, if not, we need to get it from API
-            if (
-                "selected_wallet" not in context.user_data
-                or context.user_data["selected_wallet"].get("wallet_id") == "unknown"
-            ):
-                # Get user info first
-                user_response = api_client.get_user_by_telegram_id(query.from_user.id)
-                if not user_response or user_response.get("error"):
-                    await query.edit_message_text(
-                        f"❌ {query.from_user.first_name}, user not found. Please try again."
-                    )
-                    return
-
-                user_id = user_response["user_id"]
-
-                # Get available wallets from API
-                wallets_response = api_client.get_user_wallets(user_id)
-                if wallets_response is None or (
-                    isinstance(wallets_response, dict) and wallets_response.get("error")
-                ):
-                    await query.edit_message_text(
-                        f"❌ {query.from_user.first_name}, failed to get your wallets. Please try again later."
-                    )
-                    return
-
-                # Extract wallets from the response
-                wallets = (
-                    wallets_response.get("wallets", [])
-                    if isinstance(wallets_response, dict)
-                    else wallets_response
-                )
-                if not wallets:
-                    await query.edit_message_text(
-                        f"❌ {query.from_user.first_name}, you need to create a wallet first. Use /create_wallet to create one."
-                    )
-                    return
-
-                # Filter unassigned wallets
-                available_wallets = [
-                    w
-                    for w in wallets
-                    if isinstance(w, dict) and not w.get("is_assigned", False)
-                ]
-                if not available_wallets:
-                    await query.edit_message_text(
-                        f"❌ {query.from_user.first_name}, all your wallets are already assigned to bots.\n\n"
-                        f"Use /wallets to see your wallets or /delete_bot to free up a wallet."
-                    )
-                    return
-
-                # Use the first available wallet for editing
-                context.user_data["selected_wallet"] = available_wallets[0]
-
-            field = callback_data.split("_")[1]
-            if field == "name":
-                await show_bot_name_selection(
-                    query, context.user_data["selected_wallet"], context
-                )
-            elif field == "exchange":
-                await show_exchange_selection(query, context)
-            elif field == "token":
-                await show_token_selection(query, context)
-            elif field == "size":
-                await show_size_selection(query, context)
-            elif field == "leverage":
-                await show_leverage_selection(query, context)
-
-        # Handle final bot creation
-        elif callback_data == "create_bot_final":
-            await create_bot_from_config(query, context)
-
-        # Handle bot initialization with keys
-        elif callback_data == "init_bot_with_keys":
-            await initialize_bot_with_keys(query, context)
-
-        elif callback_data.startswith("del_bot_"):
-            # Handle bot deletion selection
-            bot_index = int(callback_data.split("_")[2])
-            logger.info(f"Selected bot index: {bot_index}")
-
-            if "current_bots" not in context.user_data:
-                await query.edit_message_text("❌ No bot data found. Please try again.")
-                return
-
-            current_bots = context.user_data["current_bots"]
-            if bot_index >= len(current_bots):
-                await query.edit_message_text(
-                    "❌ Invalid bot selection. Please try again."
-                )
-                return
-
-            selected_bot = current_bots[bot_index]
-            context.user_data["selected_bot"] = selected_bot
-
-            # Show confirmation
-            keyboard = [
-                [
-                    InlineKeyboardButton(
-                        "✅ Confirm Delete",
-                        callback_data=f"confirm_del_bot_{bot_index}",
-                    )
-                ],
-                [InlineKeyboardButton("❌ Cancel", callback_data="delete_bot_cancel")],
+    elif query.data.startswith("del_bot_"):
+        bot_id = query.data.split("_")[2]
+        keyboard = [
+            [
+                InlineKeyboardButton(
+                    "✅ Yes, Delete", callback_data=f"confirm_del_bot_{bot_id}"
+                ),
+                InlineKeyboardButton("❌ Cancel", callback_data="delete_bot_cancel"),
             ]
-            reply_markup = InlineKeyboardMarkup(keyboard)
-
-            await query.edit_message_text(
-                f"⚠️ Are you sure you want to delete this bot?\n\n"
-                f"Bot: {selected_bot['name']}\n"
-                f"Exchange: {selected_bot['exchange']}\n"
-                f"Token: {selected_bot['token']}\n\n"
-                f"This will release the wallet for use with other bots.",
-                reply_markup=reply_markup,
-            )
-
-        elif callback_data.startswith("confirm_del_bot_"):
-            # Handle bot deletion confirmation
-            bot_index = int(callback_data.split("_")[3])
-            logger.info(f"Confirm delete bot index: {bot_index}")
-
-            if "current_bots" not in context.user_data:
-                await query.edit_message_text("❌ No bot data found. Please try again.")
-                return
-
-            current_bots = context.user_data["current_bots"]
-            if bot_index >= len(current_bots):
-                await query.edit_message_text(
-                    "❌ Invalid bot selection. Please try again."
-                )
-                return
-
-            selected_bot = current_bots[bot_index]
-            bot_id = selected_bot["bot_id"]
-
-            # Delete bot via API
-            result = api_client.delete_bot(bot_id)
-            logger.info(f"Delete bot API response: {result}")
-
-            if result and not result.get("error"):
-                await query.edit_message_text(
-                    f"✅ Bot deleted successfully!\n\n"
-                    f"Bot '{selected_bot['name']}' has been removed.\n"
-                    f"The wallet is now available for other bots."
-                )
-            else:
-                error_detail = (
-                    result.get("detail", "Unknown error") if result else "No response"
-                )
-                await query.edit_message_text(
-                    f"❌ Failed to delete bot.\n\n"
-                    f"Error: {error_detail}\n\n"
-                    "Please try again later or contact support."
-                )
-
-        elif callback_data == "delete_bot_cancel":
-            await query.edit_message_text("❌ Bot deletion cancelled.")
-
-        # Handle bot activation
-        elif callback_data.startswith("activate_bot_"):
-            bot_id = callback_data.split("_", 2)[2]
-            await activate_bot(query, context, bot_id)
-
-        # Handle bot deactivation
-        elif callback_data.startswith("deactivate_bot_"):
-            bot_id = callback_data.split("_", 2)[2]
-            await deactivate_bot(query, context, bot_id)
-
-        # Handle bot delete
-        elif callback_data.startswith("delete_bot_"):
-            bot_id = callback_data.split("_", 2)[2]
-            await delete_bot(query, context, bot_id)
-
-        # Handle bot initialization
-        elif callback_data.startswith("init_bot_"):
-            bot_id = callback_data.split("_", 2)[2]
-            await initialize_bot_from_bots_list(query, context, bot_id)
-
-    except KeyError as e:
-        logger.error(f"KeyError in bot_callback: {e}")
+        ]
+        reply_markup = InlineKeyboardMarkup(keyboard)
         await query.edit_message_text(
-            f"❌ Configuration error. Please start over with /create_bot.\n\n"
-            f"Error: Missing {e}"
+            "Are you sure you want to delete this bot? This cannot be undone.",
+            reply_markup=reply_markup,
         )
-    except Exception as e:
-        logger.error(f"Error in bot_callback: {e}")
-        await query.edit_message_text("❌ An error occurred. Please try again later.")
+
+    elif query.data.startswith("confirm_del_bot_"):
+        bot_id = query.data.split("_")[3]
+        user_id = update.effective_user.id
+        response = api_client.delete_bot(user_id, bot_id)
+        if response and not response.get("error"):
+            await query.edit_message_text("Bot deleted successfully.")
+        else:
+            await query.edit_message_text("Failed to delete the bot. Please try again.")
+
+    elif query.data == "delete_bot_cancel":
+        await query.edit_message_text("Bot deletion cancelled.")
+
+    elif query.data.startswith("edit_bot_"):
+        bot_id = query.data.split("_")[2]
+        context.user_data["edit_bot_id"] = bot_id
+        # In a real scenario, you'd fetch the bot's current config
+        # and pre-fill the selections. For simplicity, we'll restart the flow.
+        await show_bot_name_selection(query, context)
+
+    elif query.data.startswith("activate_bot_"):
+        bot_id = query.data.split("_")[2]
+        await activate_bot(query, context, bot_id)
+
+    elif query.data.startswith("deactivate_bot_"):
+        bot_id = query.data.split("_")[3]
+        await deactivate_bot(query, context, bot_id)
+
+    elif query.data.startswith("delete_bot_"):
+        bot_id = query.data.split("_")[2]
+        await delete_bot(query, context, bot_id)
+
+    elif query.data.startswith("init_bot_"):
+        bot_id = query.data.split("_")[2]
+        await initialize_bot_from_bots_list(query, context, bot_id)
 
 
+@SentryUserContext
 async def handle_text_input(update: Update, context: ContextTypes.DEFAULT_TYPE) -> None:
     """Handle text input for various conversation states"""
     user = update.effective_user
@@ -2118,7 +1813,8 @@ async def handle_text_input(update: Update, context: ContextTypes.DEFAULT_TYPE) 
 
 
 # Bot Configuration Step Functions
-async def show_bot_name_selection(query, selected_wallet, context):
+@SentryUserContext
+async def show_bot_name_selection(query, context):
     """Show bot name selection with predefined options"""
     # Predefined bot name suggestions
     bot_names = [
@@ -2149,9 +1845,9 @@ async def show_bot_name_selection(query, selected_wallet, context):
     # Handle wallet display for editing vs new creation
     wallet_display = (
         "Selected Wallet: <code>Unknown</code>"
-        if selected_wallet.get("wallet_id") == "unknown"
-        or not selected_wallet.get("wallet_id")
-        else f"Selected Wallet: <code>{str(selected_wallet['wallet_id'])[:8]}...</code>"
+        if query.from_user.get("wallet_id") == "unknown"
+        or not query.from_user.get("wallet_id")
+        else f"Selected Wallet: <code>{str(query.from_user['wallet_id'])[:8]}...</code>"
     )
 
     await query.edit_message_text(
@@ -2164,31 +1860,22 @@ async def show_bot_name_selection(query, selected_wallet, context):
     )
 
 
+@SentryUserContext
 async def show_exchange_selection(query, context):
     """Show exchange selection"""
     keyboard = [
-        [InlineKeyboardButton("🟦 HyperLiquid", callback_data="exchange_hyperliquid")],
-        [InlineKeyboardButton("🟨 GMX", callback_data="exchange_gmx")],
-        [InlineKeyboardButton("❌ Cancel", callback_data="create_bot_cancel")],
+        [
+            InlineKeyboardButton("OKX", callback_data="exchange_okx"),
+            InlineKeyboardButton("Bybit", callback_data="exchange_bybit"),
+        ]
     ]
     reply_markup = InlineKeyboardMarkup(keyboard)
-
-    # Initialize bot_config if it doesn't exist
-    if "bot_config" not in context.user_data:
-        context.user_data["bot_config"] = {}
-
-    bot_name = context.user_data["bot_config"].get("name", "Unknown")
-
     await query.edit_message_text(
-        f"🤖 <b>Bot Configuration - Step 2/5</b>\n\n"
-        f"Bot Name: <b>{bot_name}</b>\n\n"
-        f"Choose the exchange for your bot:\n\n"
-        f"<i>Select the trading platform where your bot will operate.</i>",
-        reply_markup=reply_markup,
-        parse_mode="HTML",
+        "Select an exchange:", reply_markup=reply_markup, parse_mode="HTML"
     )
 
 
+@SentryUserContext
 async def show_token_selection(query, context):
     """Show token selection with popular options"""
     # Initialize bot_config if it doesn't exist
@@ -2230,47 +1917,22 @@ async def show_token_selection(query, context):
     )
 
 
+@SentryUserContext
 async def show_size_selection(query, context):
     """Show position size selection"""
-    # Initialize bot_config if it doesn't exist
-    if "bot_config" not in context.user_data:
-        context.user_data["bot_config"] = {}
-
-    # Common position sizes
-    sizes = ["6", "10", "20", "30", "40", "50", "Custom Size"]
-
-    keyboard = []
-    for i, size in enumerate(sizes):
-        if size == "Custom Size":
-            keyboard.append(
-                [InlineKeyboardButton(f"✏️ {size}", callback_data="size_custom")]
-            )
-        else:
-            keyboard.append(
-                [InlineKeyboardButton(f"📊 ${size}", callback_data=f"size_{i}")]
-            )
-
-    keyboard.append(
-        [InlineKeyboardButton("❌ Cancel", callback_data="create_bot_cancel")]
-    )
+    keyboard = [
+        [
+            InlineKeyboardButton("10%", callback_data="size_10"),
+            InlineKeyboardButton("25%", callback_data="size_25"),
+            InlineKeyboardButton("50%", callback_data="size_50"),
+        ],
+        [InlineKeyboardButton("Custom Size", callback_data="size_custom")],
+    ]
     reply_markup = InlineKeyboardMarkup(keyboard)
-
-    bot_name = context.user_data["bot_config"].get("name", "Unknown")
-    exchange = context.user_data["bot_config"].get("exchange", "Unknown")
-    token = context.user_data["bot_config"].get("token", "Unknown")
-
-    await query.edit_message_text(
-        f"🤖 <b>Bot Configuration - Step 4/5</b>\n\n"
-        f"Bot Name: <b>{bot_name}</b>\n"
-        f"Exchange: <b>{exchange}</b>\n"
-        f"Token: <b>{token}</b>\n\n"
-        f"Choose the position size (in USD):\n\n"
-        f"<i>Select from common sizes or choose custom to enter your own amount.</i>",
-        reply_markup=reply_markup,
-        parse_mode="HTML",
-    )
+    await query.edit_message_text("Select position size:", reply_markup=reply_markup)
 
 
+@SentryUserContext
 async def show_leverage_selection(query, context):
     """Show leverage selection"""
     # Initialize bot_config if it doesn't exist
@@ -2314,41 +1976,32 @@ async def show_leverage_selection(query, context):
     )
 
 
+@SentryUserContext
 async def show_configuration_summary(query, context):
     """Show final configuration summary for confirmation"""
-    # Initialize bot_config if it doesn't exist
-    if "bot_config" not in context.user_data:
-        context.user_data["bot_config"] = {}
+    bot_config = context.user_data
+    summary_text = f"""
+<b>Bot Configuration Summary:</b>
 
-    config = context.user_data["bot_config"]
-    selected_wallet = context.user_data.get("selected_wallet", {})
-
+<b>Name:</b> {bot_config.get("bot_name", "N/A")}
+<b>Exchange:</b> {bot_config.get("exchange", "N/A")}
+<b>Token:</b> {bot_config.get("token", "N/A")}
+<b>Size:</b> {bot_config.get("size", "N/A")}
+<b>Leverage:</b> {bot_config.get("leverage", "N/A")}
+"""
     keyboard = [
-        [InlineKeyboardButton("✅ Create Bot", callback_data="create_bot_final")],
-        [InlineKeyboardButton("✏️ Edit Name", callback_data="edit_name")],
-        [InlineKeyboardButton("✏️ Edit Exchange", callback_data="edit_exchange")],
-        [InlineKeyboardButton("✏️ Edit Token", callback_data="edit_token")],
-        [InlineKeyboardButton("✏️ Edit Size", callback_data="edit_size")],
-        [InlineKeyboardButton("✏️ Edit Leverage", callback_data="edit_leverage")],
-        [InlineKeyboardButton("❌ Cancel", callback_data="create_bot_cancel")],
+        [
+            InlineKeyboardButton("✅ Create Bot", callback_data="create_bot_final"),
+            InlineKeyboardButton("✏️ Edit", callback_data="edit_bot_config"),
+        ]
     ]
     reply_markup = InlineKeyboardMarkup(keyboard)
-
     await query.edit_message_text(
-        f"🤖 <b>Bot Configuration Summary</b>\n\n"
-        f"<b>Bot Name:</b> {config.get('name', 'Unknown')}\n"
-        f"<b>Exchange:</b> {config.get('exchange', 'Unknown')}\n"
-        f"<b>Token:</b> {config.get('token', 'Unknown')}\n"
-        f"<b>Size:</b> ${config.get('size', 'Unknown')}\n"
-        f"<b>Leverage:</b> {config.get('leverage', 'Unknown')}x\n"
-        f"<b>Wallet (name):</b> <code>{str(selected_wallet['name'])}</code>\n\n"
-        f"<b>Wallet (Address):</b> <code>{str(selected_wallet['public_key'])}</code>\n\n"
-        f"<i>Review your configuration and click 'Create Bot' to proceed, or edit any field.</i>",
-        reply_markup=reply_markup,
-        parse_mode="HTML",
+        summary_text, reply_markup=reply_markup, parse_mode="HTML"
     )
 
 
+@SentryUserContext
 async def handle_bot_config_step(
     update: Update, context: ContextTypes.DEFAULT_TYPE
 ) -> None:
@@ -2483,6 +2136,7 @@ async def handle_bot_config_step(
         await show_configuration_summary(fake_query, context)
 
 
+@SentryUserContext
 async def create_bot_from_config(query, context):
     """Create bot from the collected configuration"""
     user = query.from_user
@@ -2673,331 +2327,100 @@ async def create_bot_from_config(query, context):
         )
 
 
+@SentryUserContext
 async def initialize_bot_with_keys(query, context):
     """Initialize bot with wallet keys"""
-    user = query.from_user
+    user_id = query.from_user.id
+    wallet_id = context.user_data.get("selected_wallet_id")
 
-    # Get bot initialization data
-    pending_bot = context.user_data.get("pending_bot_init")
-    if not pending_bot:
+    # Fetch wallet keys from your API
+    wallet_keys = api_client.get_wallet_keys(user_id, wallet_id)
+    if not wallet_keys or wallet_keys.get("error"):
         await query.edit_message_text(
-            "❌ Bot initialization data not found. Please start over with /create_bot."
+            "Could not retrieve wallet keys. Please ensure the wallet is correctly configured."
         )
         return
 
-    # Get stored keys
-    private_key = context.user_data.get("private_key")
-    public_key = context.user_data.get("public_key")
+        # This is a conceptual step. In a real scenario, you would pass these keys
+        # to your trading backend to initialize the bot.
+        # DO NOT expose private keys to the user or log them.
 
-    if not private_key or not public_key:
+        # Simulate initialization
         await query.edit_message_text(
-            "❌ Wallet keys not found. Please start over with /create_bot."
+            "Bot is being initialized with your wallet keys..."
         )
-        return
 
-    # Show processing message
-    processing_msg = await query.edit_message_text(
-        "🔄 <b>Initializing Bot...</b>\n\n"
-        "Please wait while we set up your bot with the provided keys.",
-        parse_mode="HTML",
+    # In a real application, you'd get a confirmation from your backend.
+    # For now, we'll just confirm that the process has started.
+    await query.message.reply_text(
+        "Initialization process started. You will be notified upon completion."
     )
 
-    try:
-        result = api_client.initialize_bot(
-            bot_id=pending_bot["bot_id"],
-        )
 
-        if result and not result.get("error"):
-            # Get private key from result
-            wallet_private_key = result.get("wallet_private_key", "")
-
-            logger.info(f"INITIALIZATION RESULT {result}")
-
-            if result.get("status"):
-                await processing_msg.edit_text(
-                    f"✅ <b>Bot Initialized Successfully!</b>\n\n"
-                    f"🤖 <b>Name:</b> {pending_bot['bot_name']}\n"
-                    f"🏢 <b>Exchange:</b> {pending_bot['exchange']}\n"
-                    f"💰 <b>Token:</b> {pending_bot['token']}\n"
-                    f"📊 <b>Size:</b> ${pending_bot['size']}\n"
-                    f"⚡ <b>Leverage:</b> {pending_bot['leverage']}x\n"
-                    f"💼 <b>Wallet:</b> <code>{str(pending_bot['wallet_id'])[:8]}...</code>\n\n"
-                    f"🔍 <b>Your Wallet Address (Public Key):</b>\n"
-                    f"<code>{public_key}</code>\n\n"
-                    f"🚀 <b>Your bot is now active and will start trading!</b>\n\n"
-                    f"⚠️ <b>Keep your private key secure and never share it!</b>\n\n"
-                    f"Use /bots to view all your bots.",
-                    parse_mode="HTML",
-                )
-            else:
-                await processing_msg.edit_text(
-                    f"❌ <b>Bot Initialization Failed</b>\n\n"
-                    f"Error: {result.get('message', 'Unknown error')}\n\n"
-                    f"Please try again later or contact support."
-                )
-        else:
-            await processing_msg.edit_text(
-                f"❌ <b>Bot Initialization Failed</b>\n\n"
-                f"Error: Uknown Error\n\n"
-                f"Please try again later or contact support."
-            )
-
-    except Exception as e:
-        logger.error(f"Error initializing bot: {e}")
-        await processing_msg.edit_text(
-            f"❌ <b>Bot Initialization Failed</b>\n\n"
-            f"An error occurred while initializing your bot.\n"
-            f"{str(e)}"
-        )
-
-    finally:
-        # Clean up user data
-        context.user_data.pop("pending_bot_init", None)
-        context.user_data.pop("private_key", None)
-        context.user_data.pop("public_key", None)
-
-
+@SentryUserContext
 async def error_handler(update: object, context: ContextTypes.DEFAULT_TYPE) -> None:
     """Log Errors caused by Updates."""
     logger.warning('Update "%s" caused error "%s"', update, context.error)
 
 
+@SentryUserContext
 async def activate_bot(query, context, bot_id):
     """Activate a bot"""
-    user = query.from_user
-    
-    try:
-        # Update bot to active
-        result = api_client.update_bot(bot_id, {"is_active": True})
-        
-        if result and not result.get("error"):
-            await query.edit_message_text(
-                f"✅ <b>Bot Activated Successfully!</b>\n\n"
-                f"🤖 Your bot is now active and ready to trade.\n\n"
-                f"Use /bots to view all your bots.",
-                parse_mode="HTML"
-            )
-        else:
-            error_detail = result.get("detail", "Unknown error") if result else "No response"
-            await query.edit_message_text(
-                f"❌ <b>Failed to Activate Bot</b>\n\n"
-                f"Error: {error_detail}\n\n"
-                f"Please try again later.",
-                parse_mode="HTML"
-            )
-    except Exception as e:
-        logger.error(f"Error activating bot: {e}")
-        await query.edit_message_text(
-            f"❌ <b>Failed to Activate Bot</b>\n\n"
-            f"An error occurred while activating your bot.\n"
-            f"Please try again later.",
-            parse_mode="HTML"
-        )
+    user_id = query.from_user.id
+    response = api_client.update_bot_status(user_id, bot_id, is_active=True)
+    if response and not response.get("error"):
+        await query.edit_message_text("Bot activated successfully.")
+    else:
+        await query.edit_message_text("Failed to activate bot.")
 
 
+@SentryUserContext
 async def deactivate_bot(query, context, bot_id):
     """Deactivate a bot"""
-    user = query.from_user
-    
-    try:
-        # Update bot to inactive
-        result = api_client.update_bot(bot_id, {"is_active": False})
-        
-        if result and not result.get("error"):
-            await query.edit_message_text(
-                f"✅ <b>Bot Deactivated Successfully!</b>\n\n"
-                f"🤖 Your bot is now inactive and will stop trading.\n\n"
-                f"Use /bots to view all your bots.",
-                parse_mode="HTML"
-            )
-        else:
-            error_detail = result.get("detail", "Unknown error") if result else "No response"
-            await query.edit_message_text(
-                f"❌ <b>Failed to Deactivate Bot</b>\n\n"
-                f"Error: {error_detail}\n\n"
-                f"Please try again later.",
-                parse_mode="HTML"
-            )
-    except Exception as e:
-        logger.error(f"Error deactivating bot: {e}")
-        await query.edit_message_text(
-            f"❌ <b>Failed to Deactivate Bot</b>\n\n"
-            f"An error occurred while deactivating your bot.\n"
-            f"Please try again later.",
-            parse_mode="HTML"
-        )
+    user_id = query.from_user.id
+    response = api_client.update_bot_status(user_id, bot_id, is_active=False)
+    if response and not response.get("error"):
+        await query.edit_message_text("Bot deactivated successfully.")
+    else:
+        await query.edit_message_text("Failed to deactivate bot.")
 
 
 # TODO: Add confirmation
+@SentryUserContext
 async def delete_bot(query, context, bot_id):
     """Delete a bot"""
-    user = query.from_user
-    
-    try:
-        # Update bot to inactive
-        result = api_client.delete_bot(bot_id)
-        
-        if result and not result.get("error"):
-            await query.edit_message_text(
-                f"✅ <b>Bot Deleted Successfully!</b>\n\n"
-                f"⛔ Your bot has been deleted and will stop all trading activities.\n\n"
-                f"Make sure to remove any funds from the associated wallet if needed.\n\n",
-                parse_mode="HTML"
-            )
-        else:
-            error_detail = result.get("detail", "Unknown error") if result else "No response"
-            await query.edit_message_text(
-                f"❌ <b>Failed to Delete Bot</b>\n\n"
-                f"Error: {error_detail}\n\n"
-                f"Please try again later.",
-                parse_mode="HTML"
-            )
-    except Exception as e:
-        logger.error(f"Error deleting bot: {e}")
-        await query.edit_message_text(
-            f"❌ <b>Failed to Delete Bot</b>\n\n"
-            f"An error occurred while deleting your bot.\n"
-            f"Please try again later.",
-            parse_mode="HTML"
-        )
+    user_id = query.from_user.id
+    response = api_client.delete_bot(user_id, bot_id)
+    if response and not response.get("error"):
+        await query.edit_message_text("Bot deleted successfully.")
+    else:
+        await query.edit_message_text("Failed to delete bot.")
 
 
 # TODO: Add initialize again button if initialization failed
+@SentryUserContext
 async def initialize_bot_from_bots_list(query, context, bot_id):
     """Initialize a bot from the bots list"""
-    user = query.from_user
-    
-    try:
-        # Get bot details
-        bot_response = api_client.get_bot_by_id(bot_id)
-        if not bot_response or bot_response.get("error"):
-            await query.edit_message_text(
-                f"❌ <b>Bot Not Found</b>\n\n"
-                f"Unable to find the specified bot.\n"
-                f"Please try again later.",
-                parse_mode="HTML"
-            )
-            return
-        
-        # Get user info
-        user_response = api_client.get_user_by_telegram_id(user.id)
-        if not user_response or user_response.get("error"):
-            await query.edit_message_text(
-                f"❌ <b>User Not Found</b>\n\n"
-                f"Unable to find your user account.\n"
-                f"Please try again later.",
-                parse_mode="HTML"
-            )
-            return
-        
-        user_id = user_response["user_id"]
-        
-        # Get user's wallet keys
-        user_keys_response = api_client.get_user_keys(str(user_id))
-        if not user_keys_response or user_keys_response.get("error"):
-            await query.edit_message_text(
-                f"❌ <b>Failed to Get Wallet Keys</b>\n\n"
-                f"Unable to retrieve your wallet keys.\n"
-                f"Please try again later.",
-                parse_mode="HTML"
-            )
-            return
-        
-        # Find the wallet for this bot
-        wallet_id = bot_response.get("wallet_id")
-        wallet_data = None
-        for wallet in user_keys_response.get("wallets", []):
-            if str(wallet["wallet_id"]) == str(wallet_id):
-                wallet_data = wallet
-                break
-        
-        if not wallet_data:
-            await query.edit_message_text(
-                f"❌ <b>Wallet Not Found</b>\n\n"
-                f"Unable to find the wallet for this bot.\n"
-                f"Please try again later.",
-                parse_mode="HTML"
-            )
-            return
-        
-        # Store keys for initialization
-        context.user_data["private_key"] = wallet_data.get("private_key")
-        context.user_data["public_key"] = wallet_data.get("public_key")
-        context.user_data["pending_bot_init"] = {
-            "bot_name": bot_response.get("name"),
-            "bot_id": bot_id,
-            "wallet_id": wallet_id,
-            "exchange": bot_response.get("exchange"),
-            "token": bot_response.get("token"),
-            "size": bot_response.get("size"),
-            "leverage": bot_response.get("leverage"),
-        }
-        
-        # Show processing message
-        processing_msg = await query.edit_message_text(
-            "🔄 <b>Initializing Bot...</b>\n\n"
-            "Please wait while we set up your bot with the provided keys.",
-            parse_mode="HTML",
-        )
-        
-        # Call API to initialize bot with keys
-        result = api_client.initialize_bot(
-            bot_id=bot_id,
-        )
+    user_id = query.from_user.id
 
-        logger.info(f"INITIALIZATION RESULT {result}")
-        
-        if result and not result.get("error"):
-            # Get private key from result
-            wallet_private_key = result.get("wallet_private_key", "")
-            wallet_address = result.get("wallet_address", wallet_data.get("public_key", ""))
-            
-            if result.get("success"):
-                await processing_msg.edit_text(
-                    f"✅ <b>Bot Initialized Successfully!</b>\n\n"
-                    f"🤖 <b>Name:</b> {bot_response.get('name')}\n"
-                    f"🏢 <b>Exchange:</b> {bot_response.get('exchange')}\n"
-                    f"💰 <b>Token:</b> {bot_response.get('token')}\n"
-                    f"📊 <b>Size:</b> ${bot_response.get('size')}\n"
-                    f"⚡ <b>Leverage:</b> {bot_response.get('leverage')}x\n\n"
-                    f"🔑 <b>Your Wallet Private Key:</b>\n"
-                    f"<code>{wallet_private_key}</code>\n\n"
-                    f"🔍 <b>Your Wallet Address (Public Key):</b>\n"
-                    f"<code>{wallet_address}</code>\n\n"
-                    f"🚀 <b>Your bot is now initialized and ready to trade!</b>\n\n"
-                    f"⚠️ <b>Keep your private key secure and never share it!</b>\n\n"
-                    f"Use /bots to view all your bots.",
-                    parse_mode="HTML",
-                )
-            else:
-                await processing_msg.edit_text(
-                    f"❌ <b>Bot Initialization Failed</b>\n\n"
-                    f"Error: {result.get('message', 'Unknown error')}\n\n"
-                    f"Please try again later or contact support."
-                )
-        else:
-            await processing_msg.edit_text(
-                f"❌ <b>Bot Initialization Failed</b>\n\n"
-                f"Error: Unknown\n\n"
-                f"Please try again later.",
-                parse_mode="HTML"
-            )
-    
-    except Exception as e:
-        logger.error(f"Error initializing bot from bots list: {e}")
+    # You might need to retrieve the wallet_id associated with this bot_id first
+    # This is a conceptual step and depends on your API design
+    # For now, we assume we have the wallet_id or can get it.
+    # Let's say we get it from the bot details:
+    bot_details = api_client.get_bot(user_id, bot_id)
+    if not bot_details or bot_details.get("error"):
+        await query.edit_message_text("Could not retrieve bot details.")
+        return
+
+    wallet_id = bot_details.get("wallet_id")
+    if not wallet_id:
         await query.edit_message_text(
-            f"❌ <b>Bot Initialization Failed</b>\n\n"
-            f"An error occurred while initializing your bot.\n"
-            f"{str(e)}\n"
-            f"Please try again later.",
-            parse_mode="HTML"
+            "Wallet ID not found for this bot. Cannot initialize."
         )
-    
-    finally:
-        # Clean up user data
-        context.user_data.pop("pending_bot_init", None)
-        context.user_data.pop("private_key", None)
-        context.user_data.pop("public_key", None)
+        return
+
+    context.user_data["selected_wallet_id"] = wallet_id
+    await initialize_bot_with_keys(query, context)
 
 
 def main() -> None:

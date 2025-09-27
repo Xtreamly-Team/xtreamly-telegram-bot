@@ -75,12 +75,20 @@ jobs:
             exit 1
           fi
 
+          echo "Fetching Sentry DSN from Secret Manager..."
+          SENTRY_DSN_TELEGRAM_BOT=$(gcloud secrets versions access latest --secret="SENTRY_DSN_TELEGRAM_BOT")
+          if [ -z "$SENTRY_DSN_TELEGRAM_BOT" ]; then
+            echo "Failed to fetch Sentry DSN from Secret Manager."
+            exit 1
+          fi
+
           IMAGE_TAG=$(git rev-parse --short HEAD)
           IMAGE_URL="${{ env.GCP_ARTIFACT_REGISTRY_LOCATION }}-docker.pkg.dev/${{ env.GCP_PROJECT_ID }}/${{ env.GCP_ARTIFACT_REGISTRY_REPOSITORY }}/${{ env.IMAGE_NAME }}:${IMAGE_TAG}"
 
           # --- Define All Required Environment Variables for the Container ---
           ENV_VARS="API_BASE_URL=${API_BASE_URL},"
           ENV_VARS+="TELEGRAM_BOT_TOKEN=${TELEGRAM_BOT_TOKEN},"
+          ENV_VARS+="SENTRY_DSN_TELEGRAM_BOT=${SENTRY_DSN_TELEGRAM_BOT},"
           ENV_VARS+="ENVIRONMENT=production"
 
           gcloud compute instances update-container ${{ env.GCE_INSTANCE_NAME }} \
