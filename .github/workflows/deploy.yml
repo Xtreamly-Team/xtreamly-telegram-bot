@@ -47,6 +47,17 @@ jobs:
 
           echo "Pushed image to $IMAGE_URL and $LATEST_IMAGE_URL"
 
+      - name: Clean up old Docker images on GCE instance
+        run: |
+          echo "🧹 Cleaning up old Docker images and containers..."
+
+          gcloud compute ssh ${{ env.GCE_INSTANCE_NAME }} \
+            --zone=${{ env.GCE_INSTANCE_ZONE }} \
+            --project=${{ env.GCP_PROJECT_ID }} \
+            --command="sudo docker system prune -a --volumes -f || true"
+
+          echo "✅ Docker cleanup completed."
+
       - name: Deploy to Google Compute Engine
         run: |
           echo "Setting startup script to install Ops Agent..."
