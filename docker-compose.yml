@@ -13,3 +13,5 @@ services:
       - default
     environment:
       - API_BASE_URL=http://host.docker.internal:7070/api/v1/
+
+      
