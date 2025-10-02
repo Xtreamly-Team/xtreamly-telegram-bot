@@ -104,6 +104,9 @@ def main() -> None:
         )
     )
 
+    # Fallback for any unmatched callback patterns
+    application.add_handler(CallbackQueryHandler(fallback_callback))
+
     # Add message handler for bot configuration
     from telegram.ext import MessageHandler, filters
 

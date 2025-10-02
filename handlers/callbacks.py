@@ -15,6 +15,10 @@ async def start_callback(update: Update, context: ContextTypes.DEFAULT_TYPE) -> 
     """Handle start menu callbacks."""
     query = update.callback_query
     await query.answer()
+    try:
+        logger.info(f"[start_callback] data={getattr(update.callback_query, 'data', None)}")
+    except Exception:
+        pass
 
     user = query.from_user
 
@@ -79,6 +83,8 @@ async def start_callback(update: Update, context: ContextTypes.DEFAULT_TYPE) -> 
         await show_delete_wallet_selection(query, context)
     elif query.data == "start_delete":
         await show_delete_options(query, context)
+    elif query.data == "start_delete_bot":
+        await show_delete_bot_selection(query, context)
 
     elif query.data == "start_delete_account":
         await show_delete_account_confirmation(query, context)
@@ -314,6 +320,10 @@ async def bot_callback(update: Update, context: ContextTypes.DEFAULT_TYPE) -> No
     """Handle bot management callback queries"""
     query = update.callback_query
     await query.answer()
+    try:
+        logger.info(f"[bot_callback] data={getattr(update.callback_query, 'data', None)}")
+    except Exception:
+        pass
 
     if query.data.startswith("select_wallet_"):
         # User selected a wallet, now show bot name selection
@@ -1209,6 +1219,86 @@ async def show_delete_options(query, context):
         parse_mode="HTML",
     )
 
+
+@SentryUserContext
+async def show_delete_bot_selection(query, context):
+    """List bots for deletion (callback flow)."""
+    user = query.from_user
+
+    # Get user data to get the proper UUID
+    user_data = api_client.get_user(user.id)
+    if not user_data or user_data.get("error"):
+        await query.message.reply_text(
+            f"❌ {user.first_name}, you need to register first. Use /start to begin."
+        )
+        return
+
+    user_uuid = str(user_data.get("user_id")) if user_data.get("user_id") else None
+    if not user_uuid:
+        await query.message.reply_text(
+            f"❌ {user.first_name}, unable to get your user ID."
+        )
+        return
+
+    bots_response = api_client.get_user_bots(user_uuid)
+
+    if not bots_response or (isinstance(bots_response, dict) and bots_response.get("error")):
+        await query.message.reply_text(
+            "❌ Unable to retrieve your bots. Please try again later."
+        )
+        return
+
+    bots = bots_response if isinstance(bots_response, list) else []
+
+    if not bots:
+        keyboard = [
+            [
+                InlineKeyboardButton("🏠 Main Menu", callback_data="start_over"),
+                InlineKeyboardButton("🤖 My Bots", callback_data="start_bots"),
+            ],
+        ]
+        reply_markup = InlineKeyboardMarkup(keyboard)
+
+        await query.message.reply_text(
+            f"🤖 <b>Delete Bot</b>\n\n"
+            f"{user.first_name}, you don't have any bots to delete.",
+            reply_markup=reply_markup,
+            parse_mode="HTML",
+        )
+        return
+
+    # Create keyboard for bot selection
+    keyboard = []
+    for bot in bots:
+        bot_id = bot.get("bot_id") or bot.get("id")
+        bot_name = bot.get("name", "Unnamed Bot")
+        if bot_id is None:
+            continue
+        keyboard.append(
+            [
+                InlineKeyboardButton(
+                    f"🗑️ {bot_name}",
+                    callback_data=f"del_bot_{bot_id}",
+                )
+            ]
+        )
+
+    keyboard.append(
+        [
+            InlineKeyboardButton("🏠 Main Menu", callback_data="start_over"),
+            InlineKeyboardButton("❌ Cancel", callback_data="delete_bot_cancel"),
+        ]
+    )
+    reply_markup = InlineKeyboardMarkup(keyboard)
+
+    await query.message.reply_text(
+        f"🤖 <b>Delete Bot</b>\n\n"
+        f"Select a bot to delete:\n\n"
+        f"<b>⚠️ Warning:</b> This action cannot be undone!",
+        reply_markup=reply_markup,
+        parse_mode="HTML",
+    )
+
 # Helper functions
 async def show_wallets_dashboard(query, context):
     """Show wallets dashboard"""
@@ -2059,3 +2149,20 @@ Thank you for using Xtreamly Bot!"""
 async def error_handler(update: object, context: ContextTypes.DEFAULT_TYPE) -> None:
     """Log Errors caused by Updates."""
     logger.warning('Update "%s" caused error "%s"', update, context.error)
+
+
+@SentryUserContext
+async def fallback_callback(update: Update, context: ContextTypes.DEFAULT_TYPE) -> None:
+    """Fallback for any unmatched callback. Helps diagnose production pattern issues."""
+    query = update.callback_query
+    try:
+        await query.answer()
+    except Exception:
+        pass
+    data = getattr(query, "data", None)
+    logger.info(f"[fallback_callback] Received callback data: {data}")
+    if data:
+        await query.message.reply_text(
+            f"⚠️ Unrecognized action: {data}",
+            parse_mode="HTML",
+        )
