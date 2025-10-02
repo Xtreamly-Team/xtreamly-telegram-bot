@@ -9,6 +9,12 @@ services:
       # Mount source code for local development
       - .:/app
     command: python dev_watcher.py
-    network_mode: host
+    networks:
+      - default
     environment:
-      - API_BASE_URL=http://127.0.0.1:7070/api/v1/
+      - API_BASE_URL=https://xtreamly-user-management-api-664616721985.europe-west1.run.app/api/v1/
+
+networks:
+  default:
+    external: true
+    name: xtreamly-network

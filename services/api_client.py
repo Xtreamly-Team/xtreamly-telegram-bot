@@ -1,9 +1,18 @@
 import requests
 import logging
+import json
+import uuid
 from typing import Dict, Any, Optional
 from config import API_BASE_URL, ENVIRONMENT
 
 logger = logging.getLogger(__name__)
+
+class UUIDEncoder(json.JSONEncoder):
+    """Custom JSON encoder that handles UUID objects."""
+    def default(self, obj):
+        if isinstance(obj, uuid.UUID):
+            return str(obj)
+        return super().default(obj)
 
 class APIClient:
     """Client for making API calls to the Xtreamly backend."""
@@ -27,10 +36,23 @@ class APIClient:
         try:
             logger.info(f"Making {method} request to {url}")
             
+            # Handle JSON serialization with custom encoder for UUID objects
+            json_data = None
+            if data is not None:
+                try:
+                    json_data = json.dumps(data, cls=UUIDEncoder)
+                except (TypeError, ValueError) as e:
+                    logger.error(f"JSON serialization failed: {e}")
+                    return {
+                        "error": True,
+                        "detail": f"JSON serialization failed: {str(e)}"
+                    }
+            
             response = self.session.request(
                 method=method,
                 url=url,
-                json=data,
+                data=json_data,
+                headers={'Content-Type': 'application/json'} if json_data else None,
                 params=params,
                 timeout=30
             )
@@ -161,7 +183,9 @@ class APIClient:
         """Create a new bot."""
         logger.info(f"CREATING BOT with {bot_data}")
         print(f"CREATING BOT with {bot_data}")
-        return self.post('bots', bot_data)
+        result = self.post('bots', bot_data)
+        logger.info(f"CREATE BOT API RESPONSE: {result}")
+        return result
     
     def get_bot_by_id(self, bot_id: int) -> Optional[Dict[str, Any]]:
         """Get bot by ID."""
@@ -194,6 +218,21 @@ class APIClient:
             "bot_id": bot_id,
         }
         return self.post(f'bots/{bot_id}/initialize', data=init_data)
+
+    def activate_bot(self, bot_id: str) -> Optional[Dict[str, Any]]:
+        """Activate a bot."""
+        return self.post(f'bots/{bot_id}/activate')
+
+    def deactivate_bot(self, bot_id: str) -> Optional[Dict[str, Any]]:
+        """Deactivate a bot."""
+        return self.post(f'bots/{bot_id}/deactivate')
+
+    def update_bot_status(self, user_id: str, bot_id: str, is_active: bool) -> Optional[Dict[str, Any]]:
+        """Update bot status (activate/deactivate)"""
+        if is_active:
+            return self.post(f'bots/{bot_id}/activate')
+        else:
+            return self.post(f'bots/{bot_id}/deactivate')
 
 # Create a global instance
 api_client = APIClient()
