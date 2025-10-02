@@ -25,6 +25,7 @@ from telegram.ext import (
     CallbackQueryHandler,
     MessageHandler,
     filters,
+    ContextTypes,
 )
 from config import BOT_TOKEN, ENVIRONMENT
 
@@ -66,8 +67,6 @@ def main() -> None:
         logger.info("Sentry disabled for development environment")
 
     # Create the Application and pass it your bot's token
-    from config import BOT_TOKEN
-
     token = BOT_TOKEN
 
     application = Application.builder().token(token).build()
@@ -105,7 +104,6 @@ def main() -> None:
     )
 
     # Fallback for any unmatched callback patterns
-    @SentryUserContext
     async def fallback_callback(update: Update, context: ContextTypes.DEFAULT_TYPE) -> None:
         """Handle unmatched callback queries"""
         query = update.callback_query
@@ -115,7 +113,6 @@ def main() -> None:
     application.add_handler(CallbackQueryHandler(fallback_callback))
 
     # Add message handler for bot configuration
-    from telegram.ext import MessageHandler, filters
 
     application.add_handler(
         MessageHandler(filters.TEXT & ~filters.COMMAND, handle_text_input)
