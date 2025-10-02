@@ -105,6 +105,13 @@ def main() -> None:
     )
 
     # Fallback for any unmatched callback patterns
+    @SentryUserContext
+    async def fallback_callback(update: Update, context: ContextTypes.DEFAULT_TYPE) -> None:
+        """Handle unmatched callback queries"""
+        query = update.callback_query
+        await query.answer()
+        await query.edit_message_text("❌ Unknown command. Please use /start to begin.")
+    
     application.add_handler(CallbackQueryHandler(fallback_callback))
 
     # Add message handler for bot configuration
