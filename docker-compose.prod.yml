@@ -1,0 +1,22 @@
+services:
+  bot:
+    build: .
+    container_name: xtreamly-telegram-bot-prod
+    restart: unless-stopped
+    environment:
+      - ENVIRONMENT=production
+      - API_BASE_URL=${API_BASE_URL}
+      - TELEGRAM_BOT_TOKEN=${TELEGRAM_BOT_TOKEN}
+      - SENTRY_DSN_TELEGRAM_BOT=${SENTRY_DSN_TELEGRAM_BOT}
+    networks:
+      - default
+    logging:
+      driver: "gcplogs"
+      options:
+        gcp-log-cmd: "true"
+        gcp-meta-name: "xtreamly-telegram-bot-prod"
+
+networks:
+  default:
+    external: true
+    name: xtreamly-network
