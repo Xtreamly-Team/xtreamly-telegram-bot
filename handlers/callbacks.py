@@ -103,41 +103,72 @@ async def consent_callback(update: Update, context: ContextTypes.DEFAULT_TYPE) -
     user = query.from_user
 
     if query.data == "consent_terms":
-        # Show detailed terms
-        terms_text = """📋 <b>Terms and Conditions</b>
+        # Show comprehensive terms and conditions
+        terms_text = """⚠️ <b>Xtreamly AI Bot – Risk Disclaimer</b>
 
-<b>1. Service Usage:</b>
-• This bot provides trading automation tools
-• You are responsible for all trading decisions and outcomes
-• We do not provide financial advice
+<b>AUM TIER STRUCTURE:</b>
+━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━
+<b>≤$2,000 AUM:</b>
+• $45 Upfront Subscription (every 3 months)
+• 5% High-Water-Mark Fee
+• 5 bps management fee per position
+❌ No Idle Yield participation
+✅ Gas & Position Fees Sponsored
 
-<b>2. Risk Warning:</b>
-• Trading cryptocurrencies involves substantial risk
-• You may lose all your invested capital
-• Past performance does not guarantee future results
+<b>>$2,000 AUM:</b>
+• 30% Idle Yield Cut
+• 15% High-Water-Mark Fee
+• 15 bps management fee per position
+✅ Gas & Position Fees Sponsored
+✅ 70% Idle Yield addition to PNL
 
-<b>3. Account Security:</b>
-• Keep your private keys secure and never share them
-• You are responsible for maintaining account security
-• Report any suspicious activity immediately
+━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━
+<b>⚠️ KEY RISKS & TERMS:</b>
 
-<b>4. Service Availability:</b>
-• We strive for 99.9% uptime but cannot guarantee availability
-• Service may be interrupted for maintenance or technical issues
+<b>🤖 AI RISKS:</b>
+• AI can make mistakes or mispredict
+• May result in significant losses
+• No guarantees of accuracy
 
-<b>5. Limitation of Liability:</b>
-• We are not liable for any trading losses or damages
-• Use this service at your own risk
+<b>💰 NO GUARANTEES:</b>
+• Profits, yields, rewards never guaranteed
+• Can lose all invested capital
+• Past performance ≠ future results
 
-By clicking "I Agree", you acknowledge that you have read and understood these terms."""
+<b>🔐 YOUR RESPONSIBILITY:</b>
+• Secure your private keys
+• Ensure sufficient funds/gas
+• Monitor dashboard regularly
+
+<b>⚖️ LIABILITY LIMITATION:</b>
+• Xtreamly not responsible for losses
+• Trade at your own risk
+• No liability for errors or missed rewards
+
+━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━
+<b>By using Xtreamly AI Trading Bot:</b>
+
+<b>🤖 AI-Driven Trading:</b>
+• Fully automated AI-powered trading
+• AI decisions may result in losses
+
+<b>📊 Incentives & Cashback:</b>
+• Only paid if AUM meets tier minimums
+• Only if trades generate revenue
+• No guaranteed incentives
+
+<b>⚠️ ASSUMPTION OF RISK:</b>
+• You trade at your own risk
+• Full responsibility for all outcomes
+• Xtreamly provides tools, not advice"""
 
         keyboard = [
             [
                 InlineKeyboardButton("⬅️ Back", callback_data="consent_back"),
-                InlineKeyboardButton("✅ I Agree", callback_data="consent_agree"),
+                InlineKeyboardButton("✅ I Accept", callback_data="consent_agree"),
             ],
             [
-                InlineKeyboardButton("❌ I Disagree", callback_data="consent_disagree"),
+                InlineKeyboardButton("❌ I Decline", callback_data="consent_disagree"),
             ],
         ]
         reply_markup = InlineKeyboardMarkup(keyboard)
