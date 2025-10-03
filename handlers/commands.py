@@ -1,16 +1,17 @@
 """
 Command handlers for the Telegram bot.
 """
+
 import logging
 from telegram import Update, InlineKeyboardButton, InlineKeyboardMarkup
 from telegram.ext import ContextTypes
-from decorators import SentryUserContext
+
+# from decorators import SentryUserContext
 from services.api_client import api_client
 
 logger = logging.getLogger(__name__)
 
 
-@SentryUserContext
 async def start(update: Update, context: ContextTypes.DEFAULT_TYPE) -> None:
     """Send a message when the command /start is issued."""
     user = update.effective_user
@@ -21,7 +22,9 @@ async def start(update: Update, context: ContextTypes.DEFAULT_TYPE) -> None:
         # New user - show signup flow
         keyboard = [
             [
-                InlineKeyboardButton("📋 Terms & Conditions", callback_data="consent_terms"),
+                InlineKeyboardButton(
+                    "📋 Terms & Conditions", callback_data="consent_terms"
+                ),
                 InlineKeyboardButton("✅ I Agree", callback_data="consent_agree"),
             ],
             [
@@ -61,10 +64,6 @@ async def start(update: Update, context: ContextTypes.DEFAULT_TYPE) -> None:
                     "👤 Account Settings", callback_data="start_manage_account"
                 ),
             ],
-            [
-                InlineKeyboardButton("🗑️ Delete Options", callback_data="start_delete"),
-                InlineKeyboardButton("👤 Delete Account", callback_data="start_delete_account"),
-            ],
         ]
         reply_markup = InlineKeyboardMarkup(keyboard)
 
@@ -90,7 +89,6 @@ async def start(update: Update, context: ContextTypes.DEFAULT_TYPE) -> None:
         )
 
 
-@SentryUserContext
 async def help_command(update: Update, context: ContextTypes.DEFAULT_TYPE) -> None:
     """Send a message when the command /help is issued."""
     help_text = """<b>Xtreamly Bot Commands:</b>
@@ -141,7 +139,6 @@ For technical support, please contact our team.
     )
 
 
-@SentryUserContext
 async def status_command(update: Update, context: ContextTypes.DEFAULT_TYPE) -> None:
     """Check API connectivity and bot status."""
     # Check API health
@@ -171,7 +168,6 @@ Please check the system status and try again later."""
     await update.message.reply_text(status_text, parse_mode="HTML")
 
 
-@SentryUserContext
 async def profile_command(update: Update, context: ContextTypes.DEFAULT_TYPE) -> None:
     """Show user profile information."""
     user = update.effective_user
@@ -188,9 +184,7 @@ async def profile_command(update: Update, context: ContextTypes.DEFAULT_TYPE) ->
 
     # Get user's wallet and bot counts
     user_uuid = str(user_data.get("user_id")) if user_data.get("user_id") else None
-    wallets_response = (
-        api_client.get_user_wallets(user_uuid) if user_uuid else None
-    )
+    wallets_response = api_client.get_user_wallets(user_uuid) if user_uuid else None
     bots_response = api_client.get_user_bots(user_uuid) if user_uuid else None
 
     wallet_count = 0
@@ -199,7 +193,10 @@ async def profile_command(update: Update, context: ContextTypes.DEFAULT_TYPE) ->
     if wallets_response and not wallets_response.get("error"):
         wallet_count = wallets_response.get("total", 0)
 
-    if bots_response and (isinstance(bots_response, list) or (isinstance(bots_response, dict) and not bots_response.get("error"))):
+    if bots_response and (
+        isinstance(bots_response, list)
+        or (isinstance(bots_response, dict) and not bots_response.get("error"))
+    ):
         bot_count = len(bots_response)
 
     created_at = user_data.get("created_at", "Unknown")
@@ -227,7 +224,9 @@ async def profile_command(update: Update, context: ContextTypes.DEFAULT_TYPE) ->
 
     keyboard = [
         [
-            InlineKeyboardButton("🔙 Account Management", callback_data="start_manage_account"),
+            InlineKeyboardButton(
+                "🔙 Account Management", callback_data="start_manage_account"
+            ),
             InlineKeyboardButton("🏠 Main Menu", callback_data="start_over"),
         ],
         [
@@ -242,7 +241,6 @@ async def profile_command(update: Update, context: ContextTypes.DEFAULT_TYPE) ->
     )
 
 
-@SentryUserContext
 async def wallets_command(update: Update, context: ContextTypes.DEFAULT_TYPE) -> None:
     """List user's wallets."""
     user = update.effective_user
@@ -277,7 +275,9 @@ async def wallets_command(update: Update, context: ContextTypes.DEFAULT_TYPE) ->
             ],
             [
                 InlineKeyboardButton("🤖 My Bots", callback_data="start_bots"),
-                InlineKeyboardButton("👤 Account Settings", callback_data="start_manage_account"),
+                InlineKeyboardButton(
+                    "👤 Account Settings", callback_data="start_manage_account"
+                ),
             ],
         ]
         reply_markup = InlineKeyboardMarkup(keyboard)
@@ -302,22 +302,25 @@ async def wallets_command(update: Update, context: ContextTypes.DEFAULT_TYPE) ->
 
         # Show only first 8 chars of wallet_id for display
         display_id = (
-            f"{str(wallet_id)[:8]}..."
-            if len(str(wallet_id)) > 8
-            else str(wallet_id)
+            f"{str(wallet_id)[:8]}..." if len(str(wallet_id)) > 8 else str(wallet_id)
         )
 
         # Check bot assignment status
         bot_response = api_client.get_user_bots(str(user_id))
         assigned_bots = []
 
-        if bot_response and (isinstance(bot_response, list) or (isinstance(bot_response, dict) and not bot_response.get("error"))):
+        if bot_response and (
+            isinstance(bot_response, list)
+            or (isinstance(bot_response, dict) and not bot_response.get("error"))
+        ):
             for bot in bot_response:
                 if bot.get("wallet_id") == wallet_id:
                     assigned_bots.append(bot.get("name", "Unnamed Bot"))
 
         status_icon = "🤖" if assigned_bots else "✅"
-        status_text = f"Assigned to: {', '.join(assigned_bots)}" if assigned_bots else "Available"
+        status_text = (
+            f"Assigned to: {', '.join(assigned_bots)}" if assigned_bots else "Available"
+        )
 
         wallets_text += f"""<b>{i + 1}. {wallet_name}</b> {status_icon}
 🆔 Address: <code>{wallet_public_key}</code>
@@ -329,11 +332,17 @@ async def wallets_command(update: Update, context: ContextTypes.DEFAULT_TYPE) ->
     keyboard = [
         [
             InlineKeyboardButton("🏠 Main Menu", callback_data="start_over"),
-            InlineKeyboardButton("➕ Create Wallet", callback_data="start_create_wallet"),
+            InlineKeyboardButton(
+                "➕ Create Wallet", callback_data="start_create_wallet"
+            ),
         ],
         [
-            InlineKeyboardButton("🗑️ Delete Wallet", callback_data="start_delete_wallet"),
-            InlineKeyboardButton("👤 Account Settings", callback_data="start_manage_account"),
+            InlineKeyboardButton(
+                "🗑️ Delete Wallet", callback_data="start_delete_wallet"
+            ),
+            InlineKeyboardButton(
+                "👤 Account Settings", callback_data="start_manage_account"
+            ),
         ],
     ]
     reply_markup = InlineKeyboardMarkup(keyboard)
@@ -343,7 +352,6 @@ async def wallets_command(update: Update, context: ContextTypes.DEFAULT_TYPE) ->
     )
 
 
-@SentryUserContext
 async def create_wallet_command(
     update: Update, context: ContextTypes.DEFAULT_TYPE
 ) -> None:
@@ -371,6 +379,7 @@ async def create_wallet_command(
 
     # Create wallet data with auto-generated name
     import time
+
     timestamp = int(time.time())
     wallet_name = f"Wallet_{timestamp}"
 
@@ -451,12 +460,9 @@ async def create_wallet_command(
 Use /wallets to view all your wallets."""
 
     await update.message.reply_text(success_text, parse_mode="HTML")
-    logger.info(
-        f"Created wallet {wallet_id} for user {user.id} ({user.username})"
-    )
+    logger.info(f"Created wallet {wallet_id} for user {user.id} ({user.username})")
 
 
-@SentryUserContext
 async def delete_wallet_command(
     update: Update, context: ContextTypes.DEFAULT_TYPE
 ) -> None:
@@ -509,9 +515,7 @@ async def delete_wallet_command(
 
         # Show only first 8 chars of wallet_id for display
         display_id = (
-            f"{str(wallet_id)[:8]}..."
-            if len(str(wallet_id)) > 8
-            else str(wallet_id)
+            f"{str(wallet_id)[:8]}..." if len(str(wallet_id)) > 8 else str(wallet_id)
         )
 
         # Create mapping for callback handling
@@ -547,7 +551,6 @@ async def delete_wallet_command(
     )
 
 
-@SentryUserContext
 async def create_bot_command(
     update: Update, context: ContextTypes.DEFAULT_TYPE
 ) -> None:
@@ -648,7 +651,6 @@ async def create_bot_command(
     )
 
 
-@SentryUserContext
 async def bots_command(update: Update, context: ContextTypes.DEFAULT_TYPE) -> None:
     """List user's bots"""
     user = update.effective_user
@@ -688,39 +690,39 @@ async def bots_command(update: Update, context: ContextTypes.DEFAULT_TYPE) -> No
     bot_list = bots if isinstance(bots, list) else bots.get("data", [])
 
     for bot in bot_list:
-            bot_info = f"""
+        bot_info = f"""
 <b>Name:</b> {bot.get("name", "N/A")}
 <b>Token:</b> {bot.get("token", "N/A")}
 <b>Status:</b> {"Active" if bot.get("is_active") else "Inactive"}
 <b>Size:</b> {bot.get("size", "N/A")}
 <b>Leverage:</b> {bot.get("leverage", "N/A")}
 """
-            keyboard = [
-                [
-                    InlineKeyboardButton(
-                        "🗑️ Delete", callback_data=f"delete_bot_{bot['bot_id']}"
-                    ),
-                ],
-                [
-                    InlineKeyboardButton(
-                        "▶️ Activate", callback_data=f"activate_bot_{bot['bot_id']}"
-                    )
-                    if not bot.get("is_active")
-                    else InlineKeyboardButton(
-                        "⏸️ Deactivate", callback_data=f"deactivate_bot_{bot['bot_id']}"
-                    ),
-                ],
-                [
-                    InlineKeyboardButton(
-                        "🔧 Initialize", callback_data=f"init_bot_{bot['bot_id']}"
-                    )
-                ],
-            ]
-            reply_markup = InlineKeyboardMarkup(keyboard)
+        keyboard = [
+            [
+                InlineKeyboardButton(
+                    "🗑️ Delete", callback_data=f"delete_bot_{bot['bot_id']}"
+                ),
+            ],
+            [
+                InlineKeyboardButton(
+                    "▶️ Activate", callback_data=f"activate_bot_{bot['bot_id']}"
+                )
+                if not bot.get("is_active")
+                else InlineKeyboardButton(
+                    "⏸️ Deactivate", callback_data=f"deactivate_bot_{bot['bot_id']}"
+                ),
+            ],
+            [
+                InlineKeyboardButton(
+                    "🔧 Initialize", callback_data=f"init_bot_{bot['bot_id']}"
+                )
+            ],
+        ]
+        reply_markup = InlineKeyboardMarkup(keyboard)
 
-            await update.message.reply_text(
-                bot_info, reply_markup=reply_markup, parse_mode="HTML"
-            )
+        await update.message.reply_text(
+            bot_info, reply_markup=reply_markup, parse_mode="HTML"
+        )
 
     # Add navigation footer consistent with inline My Bots view
     if bot_list:
@@ -731,7 +733,9 @@ async def bots_command(update: Update, context: ContextTypes.DEFAULT_TYPE) -> No
             ],
             [
                 InlineKeyboardButton("💼 My Wallets", callback_data="start_wallets"),
-                InlineKeyboardButton("👤 Account Settings", callback_data="start_manage_account"),
+                InlineKeyboardButton(
+                    "👤 Account Settings", callback_data="start_manage_account"
+                ),
             ],
         ]
         reply_markup = InlineKeyboardMarkup(keyboard)
@@ -745,15 +749,18 @@ async def bots_command(update: Update, context: ContextTypes.DEFAULT_TYPE) -> No
         )
 
 
-@SentryUserContext
-async def delete_bot_command(update: Update, context: ContextTypes.DEFAULT_TYPE) -> None:
+async def delete_bot_command(
+    update: Update, context: ContextTypes.DEFAULT_TYPE
+) -> None:
     """Handle delete bot command."""
     user_id = update.effective_user.id
 
     # Get user's bots
     bots_response = api_client.get_user_bots(str(user_id))
 
-    if not bots_response or (isinstance(bots_response, dict) and bots_response.get("error")):
+    if not bots_response or (
+        isinstance(bots_response, dict) and bots_response.get("error")
+    ):
         await update.message.reply_text(
             "❌ Unable to retrieve your bots. Please try again later."
         )
@@ -762,9 +769,7 @@ async def delete_bot_command(update: Update, context: ContextTypes.DEFAULT_TYPE)
     bots = bots_response if isinstance(bots_response, list) else []
 
     if not bots:
-        await update.message.reply_text(
-            "You don't have any bots to delete."
-        )
+        await update.message.reply_text("You don't have any bots to delete.")
         return
 
     # Create keyboard for bot selection
@@ -798,18 +803,21 @@ async def delete_bot_command(update: Update, context: ContextTypes.DEFAULT_TYPE)
     )
 
 
-@SentryUserContext
 async def delete_command(update: Update, context: ContextTypes.DEFAULT_TYPE) -> None:
     """Handle delete command - show delete options."""
     user = update.effective_user
 
     keyboard = [
         [
-            InlineKeyboardButton("💼 Delete Wallet", callback_data="start_delete_wallet"),
+            InlineKeyboardButton(
+                "💼 Delete Wallet", callback_data="start_delete_wallet"
+            ),
             InlineKeyboardButton("🤖 Delete Bot", callback_data="start_delete_bot"),
         ],
         [
-            InlineKeyboardButton("👤 Delete Account", callback_data="start_delete_account"),
+            InlineKeyboardButton(
+                "👤 Delete Account", callback_data="start_delete_account"
+            ),
         ],
         [
             InlineKeyboardButton("🏠 Main Menu", callback_data="start_over"),
@@ -827,7 +835,6 @@ async def delete_command(update: Update, context: ContextTypes.DEFAULT_TYPE) -> 
     )
 
 
-@SentryUserContext
 async def cancel_command(update: Update, context: ContextTypes.DEFAULT_TYPE) -> None:
     """Cancel current operation."""
     user = update.effective_user
@@ -842,7 +849,9 @@ async def cancel_command(update: Update, context: ContextTypes.DEFAULT_TYPE) -> 
         ],
         [
             InlineKeyboardButton("🤖 My Bots", callback_data="start_bots"),
-            InlineKeyboardButton("👤 Account Settings", callback_data="start_manage_account"),
+            InlineKeyboardButton(
+                "👤 Account Settings", callback_data="start_manage_account"
+            ),
         ],
     ]
     reply_markup = InlineKeyboardMarkup(keyboard)
