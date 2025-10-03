@@ -25,9 +25,9 @@ async def start(update: Update, context: ContextTypes.DEFAULT_TYPE) -> None:
                 InlineKeyboardButton(
                     "📋 Terms & Conditions", callback_data="consent_terms"
                 ),
-                InlineKeyboardButton("✅ I Agree", callback_data="consent_agree"),
             ],
             [
+                InlineKeyboardButton("✅ I Agree", callback_data="consent_agree"),
                 InlineKeyboardButton("❌ I Disagree", callback_data="consent_disagree"),
             ],
         ]
@@ -78,10 +78,6 @@ async def start(update: Update, context: ContextTypes.DEFAULT_TYPE) -> None:
 • Manage your account
 
 <b>Main Commands:</b>
-• /wallets - View all your wallets
-• /create_wallet - Create a new wallet
-• /bots - View all your bots
-• /create_bot - Create a trading bot
 • /help - See all available commands"""
 
         await update.message.reply_text(
@@ -268,17 +264,8 @@ async def wallets_command(update: Update, context: ContextTypes.DEFAULT_TYPE) ->
         # No wallets found
         keyboard = [
             [
-                InlineKeyboardButton("🏠 Main Menu", callback_data="start_over"),
-                InlineKeyboardButton(
-                    "➕ Create Wallet", callback_data="start_create_wallet"
-                ),
-            ],
-            [
-                InlineKeyboardButton("🤖 My Bots", callback_data="start_bots"),
-                InlineKeyboardButton(
-                    "👤 Account Settings", callback_data="start_manage_account"
-                ),
-            ],
+                InlineKeyboardButton("Create Bot", callback_data="start_create_bot"),
+            ]
         ]
         reply_markup = InlineKeyboardMarkup(keyboard)
 
@@ -331,19 +318,9 @@ async def wallets_command(update: Update, context: ContextTypes.DEFAULT_TYPE) ->
 
     keyboard = [
         [
-            InlineKeyboardButton("🏠 Main Menu", callback_data="start_over"),
-            InlineKeyboardButton(
-                "➕ Create Wallet", callback_data="start_create_wallet"
-            ),
+            InlineKeyboardButton("Create Bot", callback_data="start_create_bot"),
         ],
-        [
-            InlineKeyboardButton(
-                "🗑️ Delete Wallet", callback_data="start_delete_wallet"
-            ),
-            InlineKeyboardButton(
-                "👤 Account Settings", callback_data="start_manage_account"
-            ),
-        ],
+       
     ]
     reply_markup = InlineKeyboardMarkup(keyboard)
 
@@ -377,11 +354,9 @@ async def create_wallet_command(
         )
         return
 
-    # Create wallet data with auto-generated name
-    import time
+    # Create wallet data with ETH wallet name
 
-    timestamp = int(time.time())
-    wallet_name = f"Wallet_{timestamp}"
+    wallet_name = f"Etherium Wallet"
 
     wallet_data = {
         "user_id": user_id,
@@ -405,9 +380,8 @@ async def create_wallet_command(
     # Show creating message
     await update.message.reply_text(
         f"💼 <b>Creating New Wallet...</b>\n\n"
-        f"{user.first_name}, creating your wallet with auto-generated name: <b>{wallet_name}</b>\n\n"
+        f"{user.first_name}, creating your wallet <b>{wallet_name}</b>\n\n"
         f"Please wait...",
-        reply_markup=reply_markup,
         parse_mode="HTML",
     )
 
@@ -423,21 +397,15 @@ async def create_wallet_command(
         )
 
         # Handle specific error cases
-        if "Wallet limit exceeded" in str(error_detail):
-            await update.message.reply_text(
-                f"❌ <b>Wallet Limit Exceeded</b>\n\n"
-                f"{user.first_name}, you've reached the maximum number of wallets allowed.\n\n"
-                f"Please delete an existing wallet first using /delete_wallet.",
-                parse_mode="HTML",
-            )
-        else:
-            await update.message.reply_text(
-                f"❌ <b>Wallet Creation Failed</b>\n\n"
-                f"{user.first_name}, unable to create your wallet.\n\n"
-                f"Error: {error_detail}\n\n"
-                f"Please try again with /create_wallet.",
-                parse_mode="HTML",
-            )
+        await update.message.reply_text(
+            f"❌ <b>Wallet Creation Failed</b>\n\n"
+            f"{user.first_name}, you already have a wallet and can only have one wallet per account.\n\n"
+            f"💡 <b>Options:</b>\n"
+            f"• Use your existing wallet to create a bot\n"
+            f"• Delete your current wallet and create a new one (/delete_wallet)",
+            parse_mode="HTML",
+        )
+
         return
 
     # Success message
@@ -459,7 +427,15 @@ async def create_wallet_command(
 
 Use /wallets to view all your wallets."""
 
-    await update.message.reply_text(success_text, parse_mode="HTML")
+    # Add useful action buttons
+    keyboard = [
+        [
+            InlineKeyboardButton("🤖 Create Bot", callback_data="start_create_bot"),
+        ],
+    ]
+    reply_markup = InlineKeyboardMarkup(keyboard)
+
+    await update.message.reply_text(success_text, reply_markup=reply_markup, parse_mode="HTML")
     logger.info(f"Created wallet {wallet_id} for user {user.id} ({user.username})")
 
 
@@ -554,7 +530,7 @@ async def delete_wallet_command(
 async def create_bot_command(
     update: Update, context: ContextTypes.DEFAULT_TYPE
 ) -> None:
-    """Create a new bot"""
+    """Create a new bot using simplified flow"""
     user = update.effective_user
     logger.info(f"Create bot command from user {user.id}")
 
@@ -568,84 +544,86 @@ async def create_bot_command(
 
     user_id = user_response["user_id"]
 
-    # Get available (unassigned) wallets
-    available_wallets_response = api_client.get_available_wallets(user_id)
-    if available_wallets_response is None or (
-        isinstance(available_wallets_response, dict)
-        and available_wallets_response.get("error")
+    # Get user's wallet (each user has only one wallet now)
+    wallets_response = api_client.get_user_wallets(user_id)
+    if not wallets_response or (
+        isinstance(wallets_response, dict) and wallets_response.get("error")
     ):
+        # Create wallet first if user doesn't have one
         await update.message.reply_text(
-            f"❌ {user.first_name}, failed to get your wallets. Please try again later."
+            f"❌ {user.first_name}, you need a wallet first.\n\n"
+            f"Use /create_wallet to create your wallet, then come back to create a bot."
         )
         return
 
-    # Extract available wallets from the response
-    available_wallets = (
-        available_wallets_response.get("wallets", [])
-        if isinstance(available_wallets_response, dict)
-        else available_wallets_response
+    wallets = (
+        wallets_response
+        if isinstance(wallets_response, list)
+        else wallets_response.get("wallets", [])
     )
-    if not available_wallets:
-        # Create navigation keyboard for no available wallets case
+    if not wallets:
+        await update.message.reply_text(
+            f"❌ {user.first_name}, you need a wallet first.\n\n"
+            f"Use /create_wallet to create your wallet, then come back to create a bot."
+        )
+        return
+
+    # User has exactly one wallet (enforced by database constraint)
+    wallet = wallets[0]
+    context.user_data["selected_wallet"] = wallet
+
+    # Check if wallet already has a bot
+    bots_response = api_client.get_user_bots(user_id)
+    bots = bots_response if isinstance(bots_response, list) else []
+
+    if bots:
+        # User already has a bot - show management options
+        bot = bots[0]
         keyboard = [
             [
-                InlineKeyboardButton("🏠 Main Menu", callback_data="start_over"),
                 InlineKeyboardButton(
-                    "➕ Create Wallet", callback_data="start_create_wallet"
+                    "🔄 Initialize Bot", callback_data=f"initialize_bot_{bot['bot_id']}"
                 ),
-            ],
-            [
-                InlineKeyboardButton("💼 My Wallets", callback_data="start_wallets"),
-                InlineKeyboardButton("🤖 My Bots", callback_data="start_bots"),
             ],
         ]
         reply_markup = InlineKeyboardMarkup(keyboard)
 
         await update.message.reply_text(
-            f"❌ {user.first_name}, you need to create a wallet first!\n\n"
-            f"<b>To create a trading bot, you need at least one wallet.</b>\n\n"
-            f"Click 'Create Wallet' below to get started!",
+            f"🤖 <b>You already have an Ethereum Trading Bot!</b>\n\n"
+            f"📈 <b>Exchange:</b> {bot['exchange']}\n"
+            f"💰 <b>Token:</b> {bot['token']}\n"
+            f"⚡ <b>Leverage:</b> {bot['leverage']}x\n"
+            f"🔄 <b>Status:</b> {'✅ Active' if bot['is_active'] else '⏸️ Inactive'}\n"
+            f"🚀 <b>Initialized:</b> {'✅ Yes' if bot['is_initialized'] else '❌ No'}\n\n"
+            f"Choose an action below:",
             reply_markup=reply_markup,
-            parse_mode="HTML",
         )
         return
 
-    # Store available wallets in context for later use
-    context.user_data["available_wallets"] = available_wallets
+    # No bot exists - ask for exchange selection
+    context.user_data["bot_config"] = {}
+    context.user_data["bot_config_step"] = "exchange"
 
-    # Create wallet selection keyboard
-    keyboard = []
-    for i, wallet in enumerate(available_wallets):
-        wallet_id = wallet["wallet_id"]
-        wallet_name = wallet.get("name", f"Wallet {i + 1}")
-        keyboard.append(
-            [
-                InlineKeyboardButton(
-                    f"{wallet_name}",
-                    callback_data=f"select_wallet_{i}",
-                )
-            ]
-        )
-
-    # Add navigation buttons
-    keyboard.append(
+    keyboard = [
         [
-            InlineKeyboardButton("🏠 Main Menu", callback_data="start_over"),
-            InlineKeyboardButton("💼 My Wallets", callback_data="start_wallets"),
-        ]
-    )
-    keyboard.append(
+            InlineKeyboardButton("🔷 GMX", callback_data="bot_exchange_gmx"),
+            InlineKeyboardButton(
+                "⚡ HyperLiquid", callback_data="bot_exchange_hyperliquid"
+            ),
+        ],
         [
-            InlineKeyboardButton("🤖 My Bots", callback_data="start_bots"),
             InlineKeyboardButton("❌ Cancel", callback_data="create_bot_cancel"),
-        ]
-    )
+        ],
+    ]
     reply_markup = InlineKeyboardMarkup(keyboard)
 
     await update.message.reply_text(
-        f"🤖 <b>Create New Bot</b>\n\n"
-        f"Select a wallet to assign to your bot:\n\n"
-        f"<b>Available wallets:</b> {len(available_wallets)}",
+        f"✅ <b>Wallet:</b> {wallet['name']}\n\n"
+        f"🔄 <b>Step 1/2: Choose Exchange</b>\n\n"
+        f"Which exchange would you like to run your ETH bot on?\n\n"
+        f"<b>📋 Bot Configuration:</b>\n"
+        f"• Token: ETH\n"
+        f"• Leverage: Selectable (1x-20x)\n",
         reply_markup=reply_markup,
         parse_mode="HTML",
     )
@@ -722,30 +700,6 @@ async def bots_command(update: Update, context: ContextTypes.DEFAULT_TYPE) -> No
 
         await update.message.reply_text(
             bot_info, reply_markup=reply_markup, parse_mode="HTML"
-        )
-
-    # Add navigation footer consistent with inline My Bots view
-    if bot_list:
-        keyboard = [
-            [
-                InlineKeyboardButton("🏠 Main Menu", callback_data="start_over"),
-                InlineKeyboardButton("➕ Create Bot", callback_data="start_create_bot"),
-            ],
-            [
-                InlineKeyboardButton("💼 My Wallets", callback_data="start_wallets"),
-                InlineKeyboardButton(
-                    "👤 Account Settings", callback_data="start_manage_account"
-                ),
-            ],
-        ]
-        reply_markup = InlineKeyboardMarkup(keyboard)
-
-        await update.message.reply_text(
-            "🤖 <b>Your Bots</b>", reply_markup=reply_markup, parse_mode="HTML"
-        )
-    else:
-        await update.message.reply_text(
-            "Could not retrieve your bots. Please try again later."
         )
 
 
