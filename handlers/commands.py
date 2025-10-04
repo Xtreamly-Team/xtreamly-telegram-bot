@@ -320,7 +320,6 @@ async def wallets_command(update: Update, context: ContextTypes.DEFAULT_TYPE) ->
         [
             InlineKeyboardButton("Create Bot", callback_data="start_create_bot"),
         ],
-       
     ]
     reply_markup = InlineKeyboardMarkup(keyboard)
 
@@ -435,7 +434,9 @@ Use /wallets to view all your wallets."""
     ]
     reply_markup = InlineKeyboardMarkup(keyboard)
 
-    await update.message.reply_text(success_text, reply_markup=reply_markup, parse_mode="HTML")
+    await update.message.reply_text(
+        success_text, reply_markup=reply_markup, parse_mode="HTML"
+    )
     logger.info(f"Created wallet {wallet_id} for user {user.id} ({user.username})")
 
 
@@ -584,6 +585,9 @@ async def create_bot_command(
                 InlineKeyboardButton(
                     "🔄 Initialize Bot", callback_data=f"initialize_bot_{bot['bot_id']}"
                 ),
+                InlineKeyboardButton(
+                    "🗑️ Delete", callback_data=f"delete_bot_{bot['bot_id']}"
+                ),
             ],
         ]
         reply_markup = InlineKeyboardMarkup(keyboard)
@@ -597,6 +601,7 @@ async def create_bot_command(
             f"🚀 <b>Initialized:</b> {'✅ Yes' if bot['is_initialized'] else '❌ No'}\n\n"
             f"Choose an action below:",
             reply_markup=reply_markup,
+            parse_mode="HTML",
         )
         return
 
@@ -648,12 +653,21 @@ async def bots_command(update: Update, context: ContextTypes.DEFAULT_TYPE) -> No
         )
         return
 
-    bots = api_client.get_user_bots(user_uuid)
+    try:
+        bots = api_client.get_user_bots(user_uuid)
+    except Exception as e:
+        logger.error(f"Error getting user bots for user {user.id}: {e}")
+        await update.message.reply_text(
+            "❌ <b>Unable to retrieve your bots.</b>\n\n"
+            "Please try again later."
+        )
+        return
 
     # Handle error responses
     if isinstance(bots, dict) and bots.get("error"):
         await update.message.reply_text(
-            "Could not retrieve your bots. Please try again later."
+            "❌ <b>Unable to retrieve your bots.</b>\n\n"
+            "Please try again later."
         )
         return
 
@@ -690,11 +704,6 @@ async def bots_command(update: Update, context: ContextTypes.DEFAULT_TYPE) -> No
                     "⏸️ Deactivate", callback_data=f"deactivate_bot_{bot['bot_id']}"
                 ),
             ],
-            [
-                InlineKeyboardButton(
-                    "🔧 Initialize", callback_data=f"init_bot_{bot['bot_id']}"
-                )
-            ],
         ]
         reply_markup = InlineKeyboardMarkup(keyboard)
 
@@ -709,8 +718,31 @@ async def delete_bot_command(
     """Handle delete bot command."""
     user_id = update.effective_user.id
 
+    # Get user data to get the proper UUID
+    user_data = api_client.get_user(user_id)
+    if not user_data or user_data.get("error"):
+        await update.message.reply_text(
+            f"❌ {update.effective_user.first_name}, you need to register first. Use /start to begin."
+        )
+        return
+
+    user_uuid = str(user_data.get("user_id")) if user_data.get("user_id") else None
+    if not user_uuid:
+        await update.message.reply_text(
+            f"❌ {update.effective_user.first_name}, unable to get your user ID."
+        )
+        return
+
     # Get user's bots
-    bots_response = api_client.get_user_bots(str(user_id))
+    try:
+        bots_response = api_client.get_user_bots(user_uuid)
+    except Exception as e:
+        logger.error(f"Error getting user bots for user {user_id}: {e}")
+        await update.message.reply_text(
+            "❌ <b>Unable to retrieve your bots.</b>\n\n"
+            "Please try again later."
+        )
+        return
 
     if not bots_response or (
         isinstance(bots_response, dict) and bots_response.get("error")
@@ -729,7 +761,7 @@ async def delete_bot_command(
     # Create keyboard for bot selection
     keyboard = []
     for bot in bots:
-        bot_id = bot.get("id")
+        bot_id = bot.get("bot_id")
         bot_name = bot.get("name", "Unnamed Bot")
         keyboard.append(
             [
