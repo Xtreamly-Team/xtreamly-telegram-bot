@@ -9,6 +9,7 @@ BOT_TOKEN = os.getenv("TELEGRAM_BOT_TOKEN")
 
 # API configuration
 API_BASE_URL = os.getenv("API_BASE_URL")
+DASHBOARD_BASE_URL = os.getenv("DASHBOARD_BASE_URL")
 
 ENVIRONMENT = os.getenv("ENVIRONMENT", "development")
 
@@ -17,6 +18,9 @@ SENTRY_DSN_TELEGRAM_BOT = os.getenv("SENTRY_DSN_TELEGRAM_BOT")
 
 if not API_BASE_URL:
     raise ValueError("API_BASE_URL environment variable is required!")
+
+if not DASHBOARD_BASE_URL:
+    raise ValueError("DASHBOARD_BASE_URL environment variable is required!")
 
 # Validate configuration
 if not BOT_TOKEN:

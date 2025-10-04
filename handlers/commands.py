@@ -5,6 +5,7 @@ Command handlers for the Telegram bot.
 import logging
 from telegram import Update, InlineKeyboardButton, InlineKeyboardMarkup
 from telegram.ext import ContextTypes
+from config import DASHBOARD_BASE_URL
 
 # from decorators import SentryUserContext
 from services.api_client import api_client
@@ -83,6 +84,77 @@ async def start(update: Update, context: ContextTypes.DEFAULT_TYPE) -> None:
         await update.message.reply_text(
             welcome_message, reply_markup=reply_markup, parse_mode="HTML"
         )
+
+
+async def dashboard_command(update: Update, context: ContextTypes.DEFAULT_TYPE) -> None:
+    """Send a link to the user's dashboard."""
+    user = update.effective_user
+
+    # Get user data
+    user_data = api_client.get_user(user.id)
+    if not user_data or user_data.get("error"):
+        await update.message.reply_text(
+            f"❌ {user.first_name}, you need to register first. Use /start to begin."
+        )
+        return
+
+    user_id = user_data.get("user_id")
+    if not user_id:
+        await update.message.reply_text(
+            f"❌ {user.first_name}, unable to get your user ID."
+        )
+        return
+
+    # Get user's wallet
+    wallets_response = api_client.get_user_wallets(user_id)
+    if not wallets_response or wallets_response.get("error") or not wallets_response.get("wallets"):
+        await update.message.reply_text(
+            f"❌ {user.first_name}, you don't have any wallets yet. Use /create_wallet to create one."
+        )
+        return
+    
+    wallet = wallets_response["wallets"][0]
+    wallet_address = wallet.get("public_key")
+
+    # Get user's bot
+    bots_response = api_client.get_user_bots(user_id)
+    if not bots_response or (isinstance(bots_response, dict) and bots_response.get("error")) or not bots_response:
+        await update.message.reply_text(
+            f"❌ {user.first_name}, you don't have any bots yet. Use /create_bot to create one."
+        )
+        return
+
+    bot = bots_response[0] if isinstance(bots_response, list) and bots_response else None
+    if not bot:
+        await update.message.reply_text(
+            f"❌ {user.first_name}, you don't have any bots yet. Use /create_bot to create one."
+        )
+        return
+
+    exchange = bot.get("exchange").lower()
+
+    if not wallet_address or not exchange:
+        await update.message.reply_text(
+            "Could not retrieve all the necessary information to generate your dashboard link."
+        )
+        return
+
+    dashboard_url = f"{DASHBOARD_BASE_URL}?wallet={wallet_address}&exchange={exchange}"
+
+    keyboard = [
+        [
+            InlineKeyboardButton("🚀 Go to Dashboard", url=dashboard_url),
+        ],
+        [
+            InlineKeyboardButton("🏠 Main Menu", callback_data="start_over"),
+        ]
+    ]
+    reply_markup = InlineKeyboardMarkup(keyboard)
+
+    await update.message.reply_text(
+        "Click the button below to view your wallet dashboard:",
+        reply_markup=reply_markup
+    )
 
 
 async def help_command(update: Update, context: ContextTypes.DEFAULT_TYPE) -> None:
@@ -689,11 +761,18 @@ async def bots_command(update: Update, context: ContextTypes.DEFAULT_TYPE) -> No
 <b>Size:</b> {bot.get("size", "N/A")}
 <b>Leverage:</b> {bot.get("leverage", "N/A")}
 """
+        wallets_response = api_client.get_user_wallets(user_uuid)
+        wallet = wallets_response["wallets"][0]
+        wallet_address = wallet.get("public_key")
+        exchange = bot.get("exchange").lower()
+        dashboard_url = f"{DASHBOARD_BASE_URL}?wallet={wallet_address}&exchange={exchange}"
+
         keyboard = [
             [
                 InlineKeyboardButton(
                     "🗑️ Delete", callback_data=f"delete_bot_{bot['bot_id']}"
                 ),
+                 InlineKeyboardButton("🚀 Go to Dashboard", url=dashboard_url),
             ],
             [
                 InlineKeyboardButton(

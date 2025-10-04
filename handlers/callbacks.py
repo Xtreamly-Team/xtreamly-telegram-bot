@@ -5,6 +5,7 @@ Callback query handlers for the Telegram bot.
 import logging
 from telegram import Update, InlineKeyboardButton, InlineKeyboardMarkup
 from telegram.ext import ContextTypes
+from config import DASHBOARD_BASE_URL
 
 # from decorators import SentryUserContext
 from services.api_client import api_client
@@ -1457,11 +1458,17 @@ async def show_bots_dashboard(query, context):
 <b>Size:</b> {bot.get("size", "N/A")}
 <b>Leverage:</b> {bot.get("leverage", "N/A")}
 """
+        wallets_response = api_client.get_user_wallets(user_uuid)
+        wallet = wallets_response["wallets"][0]
+        wallet_address = wallet.get("public_key")
+        exchange = bot.get("exchange").lower()
+        dashboard_url = f"{DASHBOARD_BASE_URL}?wallet={wallet_address}&exchange={exchange}"
         keyboard = [
             [
                 InlineKeyboardButton(
                     "🗑️ Delete", callback_data=f"delete_bot_{bot['bot_id']}"
                 ),
+                InlineKeyboardButton("🚀 Go to Dashboard", url=dashboard_url),
             ],
             [
                 InlineKeyboardButton(
@@ -1639,6 +1646,11 @@ async def create_bot_from_callback(query, context):
     if bots:
         # User already has a bot - show management options
         bot = bots[0]
+        wallets_response = api_client.get_user_wallets(user_id)
+        wallet = wallets_response["wallets"][0]
+        wallet_address = wallet.get("public_key")
+        exchange = bot.get("exchange").lower()
+        dashboard_url = f"{DASHBOARD_BASE_URL}?wallet={wallet_address}&exchange={exchange}"
         keyboard = [
             [
                 InlineKeyboardButton(
@@ -1647,6 +1659,9 @@ async def create_bot_from_callback(query, context):
                 InlineKeyboardButton(
                     "🗑️ Delete", callback_data=f"delete_bot_{bot['bot_id']}"
                 ),
+            ],
+             [
+                InlineKeyboardButton("🚀 Go to Dashboard", url=dashboard_url),
             ],
         ]
         reply_markup = InlineKeyboardMarkup(keyboard)
@@ -1707,7 +1722,7 @@ async def select_bot_exchange(query, context, exchange):
         return
 
     # Store exchange in config
-    config["exchange"] = exchange
+    config["exchange"] = exchange.lower()
     context.user_data["bot_config"] = config
     context.user_data["bot_config_step"] = "leverage"
 
@@ -1775,11 +1790,15 @@ async def select_bot_leverage(query, context, leverage):
         result = api_client.create_bot(bot_data)
 
         # Add initialization button
+        dashboard_url = f"{DASHBOARD_BASE_URL}?wallet={selected_wallet['public_key']}&exchange={config['exchange']}"
         keyboard = [
             [
                 InlineKeyboardButton(
                     "🚀 Initialize Bot", callback_data="init_bot_with_keys"
                 )
+            ],
+            [
+                 InlineKeyboardButton("🚀 Go to Dashboard", url=dashboard_url),
             ],
             [InlineKeyboardButton("❌ Cancel", callback_data="create_bot_cancel")],
         ]
