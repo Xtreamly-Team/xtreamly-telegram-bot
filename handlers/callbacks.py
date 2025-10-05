@@ -1451,36 +1451,172 @@ async def show_bots_dashboard(query, context):
 
     # Send each bot with its own action buttons (consistent with /bots)
     for bot in bot_list:
-        bot_info = f"""
-<b>Name:</b> {bot.get("name", "N/A")}
-<b>Token:</b> {bot.get("token", "N/A")}
-<b>Status:</b> {"Active" if bot.get("is_active") else "Inactive"}
-<b>Size:</b> {bot.get("size", "N/A")}
-<b>Leverage:</b> {bot.get("leverage", "N/A")}
-"""
         wallets_response = api_client.get_user_wallets(user_uuid)
         wallet = wallets_response["wallets"][0]
         wallet_address = wallet.get("public_key")
         exchange = bot.get("exchange").lower()
         dashboard_url = f"{DASHBOARD_BASE_URL}?wallet={wallet_address}&exchange={exchange}"
-        keyboard = [
-            [
-                InlineKeyboardButton(
-                    "🗑️ Delete", callback_data=f"delete_bot_{bot['bot_id']}"
-                ),
-                InlineKeyboardButton("🚀 Go to Dashboard", url=dashboard_url),
-            ],
-            [
-                InlineKeyboardButton(
-                    "▶️ Activate", callback_data=f"activate_bot_{bot['bot_id']}"
-                )
-                if not bot.get("is_active")
-                else InlineKeyboardButton(
-                    "⏸️ Deactivate", callback_data=f"deactivate_bot_{bot['bot_id']}"
-                ),
-            ],
-        ]
-        reply_markup = InlineKeyboardMarkup(keyboard)
+        # Ensure proper boolean conversion for bot status
+        def str_to_bool(value):
+            if isinstance(value, bool):
+                return value
+            if isinstance(value, str):
+                return value.lower() in ('true', '1', 'yes', 'on')
+            return bool(value)
+
+        bot_initialized = str_to_bool(bot.get("is_initialized"))
+        bot_active = str_to_bool(bot.get("is_active"))
+
+        # Determine bot status and appropriate messaging
+        if not bot_initialized and not bot_active:
+            # Bot created but not initialized - needs wallet keys
+            status_emoji = "🔧"
+            status_text = "Setup Required"
+            status_description = "Bot created but needs wallet initialization"
+            guidance = f"""
+⚠️ <b>Action Required:</b> Initialize your bot with wallet keys
+
+<i>Your bot is ready to be set up. You need to connect it to your wallet before it can start trading.</i>
+
+<b>💰 After Initialization:</b>
+• You'll need to add funds to your wallet
+• Required: ${bot.get("size", "N/A")} USDC
+• Send funds to: <code>{wallet_address}</code>
+
+<b>Next Steps:</b>
+1. Click "🔑 Initialize Bot" to connect your wallet
+2. Add funds to your wallet address
+3. Activate the bot to start trading
+"""
+            # Show both initialize and activate options for setup required bots
+            keyboard = [
+                [
+                    InlineKeyboardButton(
+                        "🔑 Initialize Bot", callback_data=f"initialize_bot_{bot['bot_id']}"
+                    ),
+                    InlineKeyboardButton(
+                        "▶️ Activate Bot", callback_data=f"activate_bot_{bot['bot_id']}"
+                    ),
+                ],
+                [
+                    InlineKeyboardButton("🚀 Go to Dashboard", url=dashboard_url),
+                ],
+            ]
+            reply_markup = InlineKeyboardMarkup(keyboard)
+
+        elif not bot_initialized and bot_active:
+            # Normal state: Bot is created and active but needs initialization (wallet setup + funding)
+            status_emoji = "🔑"
+            status_text = "Ready for Setup"
+            status_description = "Bot is configured and ready for wallet initialization"
+            guidance = f"""
+🔑 <b>Setup Required:</b> Initialize your bot to start trading
+
+<i>Your bot is created and ready to trade, but needs wallet connection and funding.</i>
+
+
+<b>Next Steps:</b>
+1. Add funds to: <code>{wallet_address}</code>
+2. Click "🔑 Initialize Bot" to connect wallet
+3. Bot will start trading automatically after setup
+"""
+            # Show both initialize and deactivate options for active bots
+            keyboard = [
+                [
+                    InlineKeyboardButton(
+                        "🔑 Initialize Bot", callback_data=f"initialize_bot_{bot['bot_id']}"
+                    ),
+                    InlineKeyboardButton(
+                        "⏸️ Deactivate Bot", callback_data=f"deactivate_bot_{bot['bot_id']}"
+                    ),
+                ],
+                [
+                    InlineKeyboardButton("🚀 Go to Dashboard", url=dashboard_url),
+                ],
+            ]
+            reply_markup = InlineKeyboardMarkup(keyboard)
+
+        elif bot_initialized and not bot_active:
+            # Bot initialized but not active - ready for activation
+            status_emoji = "⏸️"
+            status_text = "Ready to Activate"
+            status_description = "Bot initialized and ready to trade"
+            guidance = f"""
+⏸️ <b>Bot Paused:</b> Your bot is set up but currently inactive
+
+<i>Your bot has wallet keys and funds configured. Activate it to resume automated trading.</i>
+
+<b>💰 Current Setup:</b>
+• Wallet: Connected ✅
+• Funds: ${bot.get("size", "N/A")} USDC available
+• Exchange: Ready for trading
+
+<b>Next Steps:</b>
+1. Click "▶️ Activate Bot" to start trading
+2. Monitor performance on the dashboard
+3. Add more funds if needed for larger positions
+"""
+            primary_action = InlineKeyboardButton(
+                "▶️ Activate Bot", callback_data=f"activate_bot_{bot['bot_id']}"
+            )
+            secondary_action = InlineKeyboardButton("🚀 Go to Dashboard", url=dashboard_url)
+
+        elif bot_initialized and bot_active:
+            # Bot is fully operational
+            status_emoji = "🚀"
+            status_text = "Active & Trading"
+            status_description = "Bot is active and trading"
+            guidance = f"""
+✅ <b>Bot Active:</b> Your trading bot is running and managing positions!
+
+<i>Your bot is actively trading on the exchange. Check the dashboard for performance and current positions.</i>
+
+<b>Management Options:</b>
+• Monitor performance and P&L
+• Add more funds for larger positions
+• Deactivate if you want to pause trading
+"""
+            primary_action = InlineKeyboardButton(
+                "⏸️ Deactivate Bot", callback_data=f"deactivate_bot_{bot['bot_id']}"
+            )
+            secondary_action = InlineKeyboardButton("🚀 Go to Dashboard", url=dashboard_url)
+
+        else:
+            # Fallback - shouldn't happen normally
+            status_emoji = "❓"
+            status_text = "Unknown Status"
+            status_description = "Bot status unclear"
+            guidance = f"""
+⚠️ <b>Status Unknown:</b> Please contact support if this persists.
+
+<i>There may be an issue with your bot's configuration.</i>
+"""
+            primary_action = InlineKeyboardButton("🔄 Check Status", callback_data=f"initialize_bot_{bot['bot_id']}")
+            secondary_action = InlineKeyboardButton("🚀 Go to Dashboard", url=dashboard_url)
+
+        # Create bot info display with status-specific styling
+        bot_info = f"""
+🤖 <b>{bot.get("name", "N/A")}</b>
+
+<b>Configuration:</b>
+• 💰 Token: {bot.get("token", "N/A")}
+• 📊 Size: ${bot.get("size", "N/A")}
+• ⚡ Leverage: {bot.get("leverage", "N/A")}x
+• 🏢 Exchange: {bot.get("exchange", "N/A")}
+
+<b>Status:</b> {status_emoji} <b>{status_text}</b>
+{status_description}
+
+{guidance}
+"""
+
+        # Create action buttons based on bot status (use custom keyboard if already defined)
+        if 'reply_markup' not in locals():
+            keyboard = [
+                [primary_action, secondary_action],
+                [InlineKeyboardButton("🗑️ Delete Bot", callback_data=f"delete_bot_{bot['bot_id']}")],
+            ]
+            reply_markup = InlineKeyboardMarkup(keyboard)
 
         await query.message.reply_text(
             bot_info, reply_markup=reply_markup, parse_mode="HTML"
@@ -1646,23 +1782,143 @@ async def create_bot_from_callback(query, context):
     if bots:
         # User already has a bot - show management options
         bot = bots[0]
+
+        # Ensure proper boolean conversion for bot status
+        def str_to_bool(value):
+            if isinstance(value, bool):
+                return value
+            if isinstance(value, str):
+                return value.lower() in ('true', '1', 'yes', 'on')
+            return bool(value)
+
+        # Debug: Log the raw values to understand what we're getting
+        import logging
+        logger = logging.getLogger(__name__)
+        logger.info(f"Bot data keys: {list(bot.keys())}")
+        logger.info(f"is_initialized raw: {bot.get('is_initialized')} (type: {type(bot.get('is_initialized'))})")
+        logger.info(f"is_active raw: {bot.get('is_active')} (type: {type(bot.get('is_active'))})")
+
+        bot_initialized = str_to_bool(bot.get("is_initialized"))
+        bot_active = str_to_bool(bot.get("is_active"))
+
+        logger.info(f"bot_initialized converted: {bot_initialized}")
+        logger.info(f"bot_active converted: {bot_active}")
+
+        # Get wallet info for funding guidance
         wallets_response = api_client.get_user_wallets(user_id)
         wallet = wallets_response["wallets"][0]
         wallet_address = wallet.get("public_key")
         exchange = bot.get("exchange").lower()
         dashboard_url = f"{DASHBOARD_BASE_URL}?wallet={wallet_address}&exchange={exchange}"
+
+        # Determine bot status and appropriate messaging
+        if not bot_initialized and not bot_active:
+            # Bot created but not initialized - needs wallet keys
+            status_emoji = "🔧"
+            status_text = "Setup Required"
+            status_description = "Bot created but needs wallet initialization"
+            guidance = f"""
+⚠️ <b>Action Required:</b> Initialize your bot with wallet keys
+
+<i>Your bot is ready to be set up. You need to connect it to your wallet before it can start trading.</i>
+
+<b>💰 After Initialization:</b>
+• You'll need to add funds to your wallet
+• Required: ${bot.get("size", "N/A")} USDC + gas fees
+• Send funds to: <code>{wallet_address}</code>
+
+<b>Next Steps:</b>
+1. Click "🔑 Initialize Bot" to connect your wallet
+2. Add funds to your wallet address
+3. Activate the bot to start trading
+"""
+            primary_action = InlineKeyboardButton(
+                "🔑 Initialize Bot", callback_data=f"initialize_bot_{bot['bot_id']}"
+            )
+
+        elif not bot_initialized and bot_active:
+            # Normal state: Bot is created and active but needs initialization (wallet setup + funding)
+            status_emoji = "🔑"
+            status_text = "Ready for Setup"
+            status_description = "Bot is configured and ready for wallet initialization"
+            guidance = f"""
+🔑 <b>Setup Required:</b> Initialize your bot to start trading
+
+<i>Your bot is created and ready to trade, but needs wallet connection and funding.</i>
+
+
+<b>Next Steps:</b>
+1. Add funds to: <code>{wallet_address}</code>
+2. Click "🔑 Initialize Bot" to connect wallet
+3. Bot will start trading automatically after setup
+"""
+            primary_action = InlineKeyboardButton(
+                "🔑 Initialize Bot", callback_data=f"initialize_bot_{bot['bot_id']}"
+            )
+
+        elif bot_initialized and not bot_active:
+            # Bot initialized but not active - ready for activation
+            status_emoji = "⏸️"
+            status_text = "Ready to Activate"
+            status_description = "Bot initialized and ready to trade"
+            guidance = f"""
+⏸️ <b>Bot Paused:</b> Your bot is set up but currently inactive
+
+<i>Your bot has wallet keys and funds configured. Activate it to resume automated trading.</i>
+
+<b>💰 Current Setup:</b>
+• Wallet: Connected ✅
+• Funds: ${bot.get("size", "N/A")} USDC available
+• Exchange: Ready for trading
+
+<b>Next Steps:</b>
+1. Click "▶️ Activate Bot" to start trading
+2. Monitor performance on the dashboard
+3. Add more funds if needed for larger positions
+"""
+            primary_action = InlineKeyboardButton(
+                "▶️ Activate Bot", callback_data=f"activate_bot_{bot['bot_id']}"
+            )
+
+        elif bot_initialized and bot_active:
+            # Bot is fully operational
+            status_emoji = "🚀"
+            status_text = "Active & Trading"
+            status_description = "Bot is active and trading"
+            guidance = f"""
+✅ <b>Bot Active:</b> Your trading bot is running and managing positions!
+
+<i>Your bot is actively trading on the exchange. Check the dashboard for performance and current positions.</i>
+
+<b>💰 To Increase Position Size:</b>
+• Current size: ${bot.get("size", "N/A")}
+• Add more USDC to: <code>{wallet_address}</code>
+• Bot will automatically use additional funds
+
+<b>Management Options:</b>
+• Monitor performance and P&L
+• Add more funds for larger positions
+• Deactivate if you want to pause trading
+"""
+            primary_action = InlineKeyboardButton(
+                "⏸️ Deactivate Bot", callback_data=f"deactivate_bot_{bot['bot_id']}"
+            )
+
+        else:
+            # Fallback - shouldn't happen normally
+            status_emoji = "❓"
+            status_text = "Unknown Status"
+            status_description = "Bot status unclear"
+            guidance = f"""
+⚠️ <b>Status Unknown:</b> Please contact support if this persists.
+
+<i>There may be an issue with your bot's configuration.</i>
+"""
+            primary_action = InlineKeyboardButton("🔄 Check Status", callback_data=f"initialize_bot_{bot['bot_id']}")
+
         keyboard = [
-            [
-                InlineKeyboardButton(
-                    "🔄 Initialize Bot", callback_data=f"initialize_bot_{bot['bot_id']}"
-                ),
-                InlineKeyboardButton(
-                    "🗑️ Delete", callback_data=f"delete_bot_{bot['bot_id']}"
-                ),
-            ],
-             [
-                InlineKeyboardButton("🚀 Go to Dashboard", url=dashboard_url),
-            ],
+            [primary_action, InlineKeyboardButton("🗑️ Delete", callback_data=f"delete_bot_{bot['bot_id']}")],
+            [InlineKeyboardButton("🚀 Go to Dashboard", url=dashboard_url)],
         ]
         reply_markup = InlineKeyboardMarkup(keyboard)
 
@@ -1672,8 +1928,9 @@ async def create_bot_from_callback(query, context):
             f"💰 <b>Token:</b> {bot['token']}\n"
             f"⚡ <b>Leverage:</b> {bot['leverage']}x\n"
             f"📊 <b>Size:</b> ${bot['size']}\n"
-            f"🔄 <b>Status:</b> {'✅ Active' if bot['is_active'] else '⏸️ Inactive'}\n"
-            f"🚀 <b>Initialized:</b> {'✅ Yes' if bot['is_initialized'] else '❌ No'}\n\n"
+            f"🔄 <b>Status:</b> {status_emoji} <b>{status_text}</b>\n"
+            f"{status_description}\n\n"
+            f"{guidance}\n"
             f"Choose an action below:",
             reply_markup=reply_markup,
             parse_mode="HTML",
