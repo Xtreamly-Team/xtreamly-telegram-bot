@@ -3,7 +3,7 @@ import logging
 import json
 import uuid
 from typing import Dict, Any, Optional
-from config import API_BASE_URL, ENVIRONMENT
+from config import API_BASE_URL, ENVIRONMENT, XTREAMLY_USER_MANAGEMENT_API_KEY
 
 logger = logging.getLogger(__name__)
 
@@ -19,12 +19,14 @@ class APIClient:
     
     def __init__(self, base_url: str = None):
         self.base_url = base_url or API_BASE_URL
+        self.api_key = XTREAMLY_USER_MANAGEMENT_API_KEY
         self.session = requests.Session()
         
         # Set default headers
         self.session.headers.update({
             'Content-Type': 'application/json',
-            'User-Agent': f'Xtreamly-Telegram-Bot/{ENVIRONMENT}'
+            'User-Agent': f'Xtreamly-Telegram-Bot/{ENVIRONMENT}',
+            'X-API-KEY': self.api_key
         })
         
         logger.info(f"API Client initialized with base URL: {self.base_url}")
