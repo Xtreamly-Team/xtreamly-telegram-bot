@@ -504,8 +504,14 @@ async def create_wallet_command(
 
 Use /wallets to view all your wallets."""
 
+    # Create Arbiscan URL for the new wallet
+    arbiscan_url = f"https://arbiscan.io/address/{public_key}"
+
     # Add useful action buttons
     keyboard = [
+        [
+            InlineKeyboardButton("🔍 View on Arbiscan", url=arbiscan_url),
+        ],
         [
             InlineKeyboardButton("🤖 Create Bot", callback_data="start_create_bot"),
         ],
