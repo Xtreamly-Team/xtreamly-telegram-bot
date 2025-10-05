@@ -1990,8 +1990,8 @@ async def select_bot_exchange(query, context, exchange):
         )
         return
 
-    # Store exchange in config
-    config["exchange"] = exchange.lower()
+    # Store exchange in config (preserve proper capitalization for API validation)
+    config["exchange"] = exchange
     context.user_data["bot_config"] = config
     context.user_data["bot_config_step"] = "leverage"
 
