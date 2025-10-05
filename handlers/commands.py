@@ -388,7 +388,13 @@ async def wallets_command(update: Update, context: ContextTypes.DEFAULT_TYPE) ->
 
 """
 
+    # Create Arbiscan URL for this wallet
+    arbiscan_url = f"https://arbiscan.io/address/{wallet_public_key}"
+
     keyboard = [
+        [
+            InlineKeyboardButton("🔍 View on Arbiscan", url=arbiscan_url),
+        ],
         [
             InlineKeyboardButton("Create Bot", callback_data="start_create_bot"),
         ],
