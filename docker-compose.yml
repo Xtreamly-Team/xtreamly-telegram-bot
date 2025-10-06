@@ -12,6 +12,8 @@ services:
     networks:
       - default
     environment:
-      # - API_BASE_URL=http://host.docker.internal:7070/api/v1/
+      - API_BASE_URL=http://host.docker.internal:7070/api/v1/
       - ENVIRONMENT=production
-      - API_BASE_URL=https://xtreamly-user-management-api-664616721985.europe-west1.run.app/api/v1/
+      # - API_BASE_URL=https://xtreamly-user-management-api-664616721985.europe-west1.run.app/api/v1/
+      - TELEGRAM_BOT_TOKEN=8236338823:AAGTmA1EP_yhdeP66aTtNBGfSp2gBj-EiZk
+      - XTREAMLY_USER_MANAGEMENT_API_KEY=czMY6ezBAz-tDLf623Ymbd_47JZQ6H88xKeTxoykxfc

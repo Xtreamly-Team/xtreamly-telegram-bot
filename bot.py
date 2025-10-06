@@ -100,7 +100,7 @@ def main() -> None:
     application.add_handler(
         CallbackQueryHandler(
             bot_callback,
-            pattern="^(select_wallet_|create_bot_|del_bot_|confirm_del_bot_|delete_bot_|bot_name_|exchange_|token_|size_|leverage_|bot_exchange_|bot_leverage_|create_bot_final|init_bot_with_keys|activate_bot_|deactivate_bot_|delete_bot_|initialize_bot_|start_delete_account|confirm_delete_account|consent_|confirm_del_|delete_wallet_cancel|create_wallet|bot_name_custom)",
+            pattern="^(select_wallet_|create_bot_|new_bot_exchange_|new_bot_leverage_|del_bot_|confirm_del_bot_|delete_bot_|bot_name_|exchange_|token_|size_|leverage_|bot_exchange_|bot_leverage_|create_bot_final|init_bot_with_keys|activate_bot_|deactivate_bot_|delete_bot_|initialize_bot_|start_delete_account|confirm_delete_account|consent_|confirm_del_|delete_wallet_cancel|create_wallet|bot_name_custom|view_private_key_)",
         )
     )
 
@@ -112,12 +112,6 @@ def main() -> None:
         await query.edit_message_text("❌ Unknown command. Please use /start to begin.")
     
     application.add_handler(CallbackQueryHandler(fallback_callback))
-
-    # Add message handler for bot configuration
-
-    application.add_handler(
-        MessageHandler(filters.TEXT & ~filters.COMMAND, handle_text_input)
-    )
 
     # Add error handler
     application.add_error_handler(error_handler)

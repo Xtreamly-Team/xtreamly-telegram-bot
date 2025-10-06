@@ -14,7 +14,7 @@ __all__ = [
 
     # Callbacks
     'start_callback', 'profile_callback', 'consent_callback', 'delete_wallet_callback',
-    'bot_callback', 'handle_text_input',
+    'bot_callback',
 
     # Utilities
     'error_handler'
