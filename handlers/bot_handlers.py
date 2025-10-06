@@ -216,7 +216,11 @@ async def show_bots_dashboard_impl(user, message):
 🏢 Exchange: {exchange.title()}
 ⚡ Leverage: {leverage}x
 📍 Wallet: <code>{wallet_address}</code>
-🌐 Network: <b>Arbitrum</b>
+
+💰 <b>Funding:</b>
+• Network: <b>Arbitrum</b> (only send on Arbitrum)
+
+• Import wallet to MetaMask using private key
 
 ℹ️ <i>You can have up to <b>2 bots per account</b></i>
 """

@@ -140,13 +140,17 @@ async def show_wallets_dashboard_impl(user, message):
 <b>Wallet Details:</b>
 📍 Address: <code>{wallet_public_key}</code>
 📅 Created: {created_at_formatted}
-🌐 Network: <b>Arbitrum</b>
 
 <b>Bot Configuration:</b>
 {status_emoji} Status: <b>{status_desc}</b>
 {status_help}
 🏢 Exchange: {bot_exchange.title()}
 ⚡ Leverage: {bot_leverage}x
+
+💰 <b>Funding:</b>
+• Network: <b>Arbitrum</b> (only send on Arbitrum)
+
+• Import wallet to MetaMask using private key
 
 ℹ️ You can have up to <b>2 wallets and 2 bots</b> per account
 """
@@ -184,11 +188,11 @@ async def show_wallets_dashboard_impl(user, message):
 <b>Wallet Details:</b>
 📍 Address: <code>{wallet_public_key}</code>
 📅 Created: {created_at_formatted}
-🌐 Network: <b>Arbitrum</b>
 
-⚠️ <b>Important:</b> Only send funds on <b>Arbitrum</b>
-
-💡 You can import this wallet to MetaMask using the private key
+💰 <b>Funding:</b>
+• Network: <b>Arbitrum</b> (only send on Arbitrum)
+• Required: ~$105 USDC (for bot position + gas)
+• Import wallet to MetaMask using private key
 
 ℹ️ You can have up to <b>2 wallets and 2 bots</b> per account
 """
