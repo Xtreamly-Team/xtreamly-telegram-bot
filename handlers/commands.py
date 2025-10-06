@@ -238,7 +238,7 @@ Please check the system status and try again later."""
 
 async def profile_command(update: Update, context: ContextTypes.DEFAULT_TYPE) -> None:
     """Show user profile information - delegates to shared function."""
-    from handlers.callbacks import show_account_management_impl
+    from handlers.account_handlers import show_account_management_impl
     
     user = update.effective_user
     await show_account_management_impl(user, update.message, is_from_command=True)
@@ -246,7 +246,7 @@ async def profile_command(update: Update, context: ContextTypes.DEFAULT_TYPE) ->
 
 async def wallets_command(update: Update, context: ContextTypes.DEFAULT_TYPE) -> None:
     """List user's wallets - delegates to shared function."""
-    from handlers.callbacks import show_wallets_dashboard_impl
+    from handlers.wallet_handlers import show_wallets_dashboard_impl
     
     user = update.effective_user
     await show_wallets_dashboard_impl(user, update.message)
@@ -576,7 +576,7 @@ async def create_bot_command(
 
 async def bots_command(update: Update, context: ContextTypes.DEFAULT_TYPE) -> None:
     """List user's bots - delegates to shared function."""
-    from handlers.callbacks import show_bots_dashboard_impl
+    from handlers.bot_handlers import show_bots_dashboard_impl
     
     user = update.effective_user
     await show_bots_dashboard_impl(user, update.message)

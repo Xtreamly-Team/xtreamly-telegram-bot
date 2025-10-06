@@ -93,6 +93,8 @@ async def start_callback(update: Update, context: ContextTypes.DEFAULT_TYPE) -> 
         await create_wallet_from_callback(query, context)
     elif query.data == "start_create_bot":
         await create_bot_from_callback(query, context)
+    elif query.data == "create_bot_from_callback":
+        await create_bot_from_callback(query, context)
     elif query.data.startswith("create_bot_for_wallet_"):
         # Extract wallet_id and create bot for that specific wallet
         wallet_id = query.data.replace("create_bot_for_wallet_", "")
@@ -135,12 +137,15 @@ async def consent_callback(update: Update, context: ContextTypes.DEFAULT_TYPE) -
 
         if response == "agree":
             # User agreed to terms
-            result = api_client.register_user(
-                telegram_id=user.id,
-                first_name=user.first_name,
-                last_name=user.last_name or "",
-                telegram_username=user.username or "",
-            )
+            user_data = {
+                "telegram_id": user.id,
+                "first_name": user.first_name,
+                "last_name": user.last_name or "",
+                "username": user.username or "",
+                "language_code": user.language_code,
+                "is_bot": user.is_bot,
+            }
+            result = api_client.register_user(user_data)
 
             if result and not result.get("error"):
                 await register_user_and_show_main_menu(query, context)
@@ -246,6 +251,25 @@ async def bot_callback(update: Update, context: ContextTypes.DEFAULT_TYPE) -> No
         # Extract wallet_id and show private key
         wallet_id = query.data.replace("view_private_key_", "")
         await show_private_key(query, context, wallet_id)
+    elif query.data.startswith("confirm_delete_wallet_"):
+        # Handle wallet deletion with confirmation
+        wallet_id = query.data.replace("confirm_delete_wallet_", "")
+        await confirm_wallet_deletion(query, context, wallet_id)
+    elif query.data.startswith("execute_delete_wallet_"):
+        # Execute the wallet deletion
+        wallet_id = query.data.replace("execute_delete_wallet_", "")
+        await execute_wallet_deletion(query, context, wallet_id)
+    elif query.data == "create_wallet":
+        # Handle wallet creation
+        await create_wallet_from_callback(query, context)
+    elif query.data == "create_bot_from_callback":
+        # Handle bot creation from callback button
+        await create_bot_from_callback(query, context)
+    elif query.data.startswith("select_wallet_for_bot_"):
+        # Handle wallet selection for bot creation
+        await handle_wallet_selection_for_bot(query, context)
+    elif query.data == "cancel_bot_creation":
+        await cancel_bot_creation(query, context)
     elif query.data == "create_bot_cancel":
         # Cancel bot creation
         context.user_data.clear()
@@ -267,11 +291,18 @@ async def handle_new_bot_exchange_selection(query, context):
     """Handle exchange selection for new bot creation"""
     user = query.from_user
     
-    # Extract exchange and wallet_id from callback data
-    # Format: new_bot_exchange_gmx_WALLET_ID or new_bot_exchange_hyperliquid_WALLET_ID
+    # Extract exchange from callback data (format: new_bot_exchange_gmx or new_bot_exchange_hyperliquid)
     parts = query.data.split("_")
     exchange = parts[3]  # gmx or hyperliquid
-    wallet_id = "_".join(parts[4:])  # Everything after exchange is wallet_id
+    
+    # Get wallet_id from context (stored earlier)
+    wallet_id = context.user_data.get("selected_wallet_id")
+    if not wallet_id:
+        await query.message.reply_text(
+            "❌ Session expired. Please start again.",
+            parse_mode="HTML",
+        )
+        return
     
     # Store selection
     context.user_data["new_bot_exchange"] = exchange
@@ -280,13 +311,16 @@ async def handle_new_bot_exchange_selection(query, context):
     # Show leverage selection
     keyboard = [
         [
-            InlineKeyboardButton("1x", callback_data=f"new_bot_leverage_1_{wallet_id}"),
-            InlineKeyboardButton("2x", callback_data=f"new_bot_leverage_2_{wallet_id}"),
-            InlineKeyboardButton("5x", callback_data=f"new_bot_leverage_5_{wallet_id}"),
+            InlineKeyboardButton("1x", callback_data="new_bot_leverage_1"),
+            InlineKeyboardButton("2x", callback_data="new_bot_leverage_2"),
         ],
         [
-            InlineKeyboardButton("10x", callback_data=f"new_bot_leverage_10_{wallet_id}"),
-            InlineKeyboardButton("20x", callback_data=f"new_bot_leverage_20_{wallet_id}"),
+            InlineKeyboardButton("✅ 4x (Recommended)", callback_data="new_bot_leverage_4"),
+        ],
+        [
+            InlineKeyboardButton("5x", callback_data="new_bot_leverage_5"),
+            InlineKeyboardButton("10x", callback_data="new_bot_leverage_10"),
+            InlineKeyboardButton("20x", callback_data="new_bot_leverage_20"),
         ],
         [
             InlineKeyboardButton("🏠 Main Menu", callback_data="start_over"),
@@ -296,9 +330,9 @@ async def handle_new_bot_exchange_selection(query, context):
     await query.message.reply_text(
         f"🤖 <b>Create Trading Bot</b>\n\n"
         f"Exchange: <b>{exchange.title()}</b>\n\n"
-        f"Now select leverage:\n\n"
+        f"Select leverage (Default: 4x):\n\n"
         f"⚠️ <b>Higher leverage = Higher risk</b>\n"
-        f"Start with lower leverage if you're new to trading.",
+        f"4x is recommended for balanced risk/reward.",
         reply_markup=InlineKeyboardMarkup(keyboard),
         parse_mode="HTML",
     )
@@ -308,22 +342,36 @@ async def handle_new_bot_leverage_selection(query, context):
     """Handle leverage selection and create the bot"""
     user = query.from_user
     
-    # Extract leverage and wallet_id from callback data
-    # Format: new_bot_leverage_5_WALLET_ID
+    # Extract leverage from callback data (format: new_bot_leverage_5)
     parts = query.data.split("_")
     leverage = parts[3]  # The leverage value
-    wallet_id = "_".join(parts[4:])  # Everything after leverage is wallet_id
     
-    # Get exchange from context
+    # Get wallet_id and exchange from context
+    wallet_id = context.user_data.get("new_bot_wallet_id")
     exchange = context.user_data.get("new_bot_exchange", "gmx")
+    
+    if not wallet_id:
+        await query.message.reply_text(
+            "❌ Session expired. Please start again.",
+            parse_mode="HTML",
+        )
+        return
+    
+    # Send loading message
+    loading_msg = await query.message.reply_text(
+        "⏳ <b>Creating bot...</b>\n\nPlease wait a moment.",
+        parse_mode="HTML",
+    )
     
     try:
         # Create the bot with selected settings
-        result = api_client.create_bot(
-            wallet_id=wallet_id,
-            exchange=exchange.lower(),
-            leverage=int(leverage)
-        )
+        bot_data = {
+            "wallet_id": wallet_id,
+            "exchange": exchange.lower(),
+            "leverage": int(leverage),
+            "position_size": 100  # Default position size
+        }
+        result = api_client.create_bot(bot_data)
         
         if result and not result.get("error"):
             bot_id = result.get("bot_id")
@@ -336,14 +384,15 @@ async def handle_new_bot_leverage_selection(query, context):
             wallet_address = wallet_response.get("public_key", "N/A") if wallet_response else "N/A"
             dashboard_url = f"{DASHBOARD_BASE_URL}?wallet={wallet_address}&exchange={exchange}"
             
-            await query.message.reply_text(
+            await loading_msg.edit_text(
                 f"✅ <b>Bot Created Successfully!</b>\n\n"
                 f"🏢 Exchange: {exchange.title()}\n"
                 f"⚡ Leverage: {leverage}x\n"
+                f"💰 Position Size: $100 USDC\n"
                 f"🌐 Network: <b>Arbitrum</b>\n\n"
                 f"<b>Next Steps:</b>\n"
                 f"1. Initialize your bot to connect it to your wallet\n"
-                f"2. Fund your wallet with USDC on Arbitrum network\n"
+                f"2. Fund your wallet with ~$105 USDC on Arbitrum\n"
                 f"3. Start trading!\n\n"
                 f"ℹ️ <i>You can have up to 2 bots per account</i>",
                 reply_markup=InlineKeyboardMarkup([
@@ -368,13 +417,13 @@ async def handle_new_bot_leverage_selection(query, context):
             )
         else:
             error_msg = result.get("detail", "Unknown error") if isinstance(result, dict) else "Unknown error"
-            await query.message.reply_text(
+            await loading_msg.edit_text(
                 f"❌ Failed to create bot.\n\nError: {error_msg}",
                 parse_mode="HTML",
             )
     except Exception as e:
         logger.error(f"Error creating bot: {e}", exc_info=True)
-        await query.message.reply_text(
+        await loading_msg.edit_text(
             "❌ An error occurred. Please try again later.",
             parse_mode="HTML",
         )
@@ -507,8 +556,27 @@ async def show_delete_bot_selection(query, context):
 
 async def create_wallet_impl(user, message, is_from_command=False):
     """Shared implementation for creating a wallet"""
+    # Send loading message
+    loading_msg = await message.reply_text(
+        "⏳ <b>Creating wallet...</b>\n\nPlease wait a moment.",
+        parse_mode="HTML",
+    )
+    
     try:
-        result = api_client.create_wallet(telegram_id=user.id)
+        # First get the user to retrieve their user_id
+        user_data = api_client.get_user(user.id)
+        if not user_data or user_data.get("error"):
+            await loading_msg.edit_text(
+                "❌ Unable to retrieve your user information. Please try again.",
+                parse_mode="HTML",
+            )
+            return
+        
+        user_uuid = str(user_data.get("user_id"))
+        wallet_data = {
+            "user_id": user_uuid
+        }
+        result = api_client.create_wallet(wallet_data)
 
         if result and not result.get("error"):
             wallet_name = result.get("name", "Wallet")
@@ -518,27 +586,15 @@ async def create_wallet_impl(user, message, is_from_command=False):
             success_text = f"""✅ <b>Wallet Created Successfully!</b>
 
 💼 <b>Name:</b> {wallet_name}
-🆔 <b>Wallet Address:</b> <code>{str(public_key)}</code>
-🆔 <b>Wallet Private Key:</b> <code>{str(private_key)}</code>
+🆔 <b>Address:</b> <code>{str(public_key)}</code>
+🔑 <b>Private Key:</b> <code>{str(private_key)}</code>
 
-{user.first_name}, your new wallet has been created and is ready to use!
+⚠️ <b>Important:</b>
+• Network: <b>Arbitrum</b> (only send funds on Arbitrum)
+• Import to MetaMask using the private key
+• NEVER share your private key with anyone
 
-📱 <b>How to Use This Wallet:</b>
-1. Import this wallet to MetaMask or WalletConnect
-2. Add the Arbitrum network if not already added
-3. Use this private key to import: Copy the key above
-4. Send USDC on Arbitrum network to start trading
-
-⚠️ <b>IMPORTANT SECURITY:</b>
-• Your wallet operates on <b>Arbitrum Network</b>
-• Never share your private keys with anyone!
-• Store them securely offline
-• You can view the private key later using '🔑 View Private Key' button
-
-ℹ️ <b>Account Limits:</b>
-You can have up to 2 wallets and 2 bots per account.
-
-Use /wallets to view all your wallets."""
+ℹ️ You can have up to <b>2 wallets and 2 bots</b> per account."""
 
             keyboard = [
                 [
@@ -550,20 +606,20 @@ Use /wallets to view all your wallets."""
                 ],
             ]
 
-            await message.reply_text(
+            await loading_msg.edit_text(
                 success_text,
                 reply_markup=InlineKeyboardMarkup(keyboard),
                 parse_mode="HTML",
             )
         else:
             error_msg = result.get("detail", "Unknown error") if isinstance(result, dict) else "Unknown error"
-            await message.reply_text(
+            await loading_msg.edit_text(
                 f"❌ <b>Wallet Creation Failed</b>\n\n{error_msg}",
                 parse_mode="HTML",
             )
     except Exception as e:
         logger.error(f"Error creating wallet: {e}", exc_info=True)
-        await message.reply_text(
+        await loading_msg.edit_text(
             "❌ An error occurred. Please try again later.",
             parse_mode="HTML",
         )
@@ -739,4 +795,76 @@ async def show_wallet_selection_for_bot_callback(query, context):
         reply_markup=InlineKeyboardMarkup(keyboard),
         parse_mode="HTML",
     )
+
+
+async def confirm_wallet_deletion(query, context, wallet_id):
+    """Show confirmation dialog for wallet deletion"""
+    try:
+        # Get wallet info to show in confirmation
+        wallet_response = api_client.get_wallet_by_id(wallet_id)
+        wallet_name = "this wallet"
+        if wallet_response and not wallet_response.get("error"):
+            wallet_name = wallet_response.get("name") or "this wallet"
+        
+        keyboard = [
+            [
+                InlineKeyboardButton(
+                    "✅ Yes, Delete Wallet",
+                    callback_data=f"execute_delete_wallet_{wallet_id}",
+                )
+            ],
+            [
+                InlineKeyboardButton("❌ Cancel", callback_data="start_wallets")
+            ],
+        ]
+        
+        await query.message.reply_text(
+            f"⚠️ <b>Delete Wallet</b>\n\n"
+            f"Are you sure you want to delete <b>{wallet_name}</b>?\n\n"
+            f"<b>This action will:</b>\n"
+            f"• Delete the wallet permanently\n"
+            f"• Delete any bot associated with this wallet\n"
+            f"• Cannot be undone\n\n"
+            f"⚠️ <b>Warning:</b> Make sure you have backed up your private key!",
+            reply_markup=InlineKeyboardMarkup(keyboard),
+            parse_mode="HTML",
+        )
+    except Exception as e:
+        logger.error(f"Error showing wallet deletion confirmation: {e}", exc_info=True)
+        await query.message.reply_text(
+            "❌ An error occurred. Please try again.",
+            parse_mode="HTML",
+        )
+
+
+async def execute_wallet_deletion(query, context, wallet_id):
+    """Execute the wallet deletion"""
+    try:
+        result = api_client.delete_wallet(wallet_id)
+        
+        if result and not result.get("error"):
+            await query.message.reply_text(
+                f"✅ <b>Wallet Deleted</b>\n\n"
+                f"The wallet has been successfully deleted.\n\n"
+                f"You can create a new wallet anytime using /create_wallet",
+                reply_markup=InlineKeyboardMarkup([
+                    [InlineKeyboardButton("💼 My Wallets", callback_data="start_wallets")],
+                    [InlineKeyboardButton("🏠 Main Menu", callback_data="start_over")],
+                ]),
+                parse_mode="HTML",
+            )
+        else:
+            error_msg = result.get("detail", "Unknown error") if isinstance(result, dict) else "Unknown error"
+            await query.message.reply_text(
+                f"❌ Failed to delete wallet.\n\n"
+                f"Error: {error_msg}\n\n"
+                f"Please try again or contact support.",
+                parse_mode="HTML",
+            )
+    except Exception as e:
+        logger.error(f"Error deleting wallet: {e}", exc_info=True)
+        await query.message.reply_text(
+            "❌ An error occurred while deleting the wallet. Please try again.",
+            parse_mode="HTML",
+        )
 

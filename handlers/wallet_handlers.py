@@ -32,7 +32,8 @@ async def show_wallets_dashboard_impl(user, message):
     # Get user's wallets
     wallets_response = api_client.get_user_wallets(user_uuid)
 
-    if not wallets_response or isinstance(wallets_response, dict) and wallets_response.get("error"):
+    # Check for actual errors (not empty list)
+    if wallets_response is None or (isinstance(wallets_response, dict) and wallets_response.get("error")):
         await message.reply_text(
             f"❌ {user.first_name}, failed to retrieve your wallets.",
             parse_mode="HTML",
@@ -136,10 +137,8 @@ async def show_wallets_dashboard_impl(user, message):
 
             wallet_text = f"""💼 <b>{wallet_name}</b> 🤖
 
-<b>Status:</b> <b>Has Trading Bot</b>
-
 <b>Wallet Details:</b>
-📍 Address: <code>{wallet_public_key[:8]}...{wallet_public_key[-6:]}</code>
+📍 Address: <code>{wallet_public_key}</code>
 📅 Created: {created_at_formatted}
 🌐 Network: <b>Arbitrum</b>
 
@@ -149,20 +148,29 @@ async def show_wallets_dashboard_impl(user, message):
 🏢 Exchange: {bot_exchange.title()}
 ⚡ Leverage: {bot_leverage}x
 
-<b>💡 What you can do:</b>
-• View wallet on Arbiscan (Arbitrum blockchain explorer)
-• Manage your bot (start/stop/initialize)
-• Remove bot to create a new one
-• Delete wallet (will also remove bot)
-
-ℹ️ <i>You can have up to 2 wallets and 2 bots per account</i>
+ℹ️ You can have up to <b>2 wallets and 2 bots</b> per account
 """
 
+            # Create manage bot button with status-specific callback
+            if not bot_initialized:
+                manage_bot_callback = f"initialize_bot_{bot_id}"
+            elif bot_initialized and not bot_active:
+                manage_bot_callback = f"activate_bot_{bot_id}"
+            elif bot_initialized and bot_active:
+                manage_bot_callback = f"deactivate_bot_{bot_id}"
+            else:
+                manage_bot_callback = f"initialize_bot_{bot_id}"
+                
             keyboard = [
                 [InlineKeyboardButton("🔍 View on Arbiscan", url=arbiscan_url)],
-                [InlineKeyboardButton("🔑 View Private Key", callback_data=f"view_private_key_{wallet_id}")],
-                [InlineKeyboardButton("🤖 Manage Bot", callback_data=f"start_bots")],
-                [InlineKeyboardButton("🗑️ Delete Wallet", callback_data="start_delete_wallet")],
+                [
+                    InlineKeyboardButton("🔑 View Private Key", callback_data=f"view_private_key_{wallet_id}"),
+                    InlineKeyboardButton("🤖 Manage Bot", callback_data=manage_bot_callback)
+                ],
+                [
+                    InlineKeyboardButton("🗑️ Delete Bot", callback_data=f"delete_bot_{bot_id}"),
+                    InlineKeyboardButton("🗑️ Delete Wallet", callback_data=f"confirm_delete_wallet_{wallet_id}")
+                ],
                 [InlineKeyboardButton("🏠 Main Menu", callback_data="start_over")],
             ]
             
@@ -173,37 +181,25 @@ async def show_wallets_dashboard_impl(user, message):
             # Wallet is AVAILABLE (no bot)
             wallet_text = f"""💼 <b>{wallet_name}</b> ✅
 
-<b>Status:</b> <b>Available for Bot</b>
-
 <b>Wallet Details:</b>
-📍 Address: <code>{wallet_public_key[:8]}...{wallet_public_key[-6:]}</code>
+📍 Address: <code>{wallet_public_key}</code>
 📅 Created: {created_at_formatted}
 🌐 Network: <b>Arbitrum</b>
 
-<b>💡 What you can do:</b>
-• Create a trading bot for this wallet
-• View wallet on Arbiscan (Arbitrum blockchain explorer)
-• Delete wallet if no longer needed
+⚠️ <b>Important:</b> Only send funds on <b>Arbitrum</b>
 
-<i>This wallet is ready! Create a bot to start automated trading.</i>
+💡 You can import this wallet to MetaMask using the private key
 
-ℹ️ <i>You can have up to 2 wallets and 2 bots per account</i>
+ℹ️ You can have up to <b>2 wallets and 2 bots</b> per account
 """
 
             keyboard = [
                 [InlineKeyboardButton("🔍 View on Arbiscan", url=arbiscan_url)],
                 [
-                    InlineKeyboardButton(
-                        "🔑 View Private Key", callback_data=f"view_private_key_{wallet_id}"
-                    )
+                    InlineKeyboardButton("🔑 View Private Key", callback_data=f"view_private_key_{wallet_id}"),
+                    InlineKeyboardButton("🤖 Create Bot", callback_data=f"create_bot_for_wallet_{wallet_id}")
                 ],
-                [
-                    InlineKeyboardButton(
-                        "🤖 Create Bot",
-                        callback_data=f"create_bot_for_wallet_{wallet_id}",
-                    )
-                ],
-                [InlineKeyboardButton("🗑️ Delete Wallet", callback_data="start_delete_wallet")],
+                [InlineKeyboardButton("🗑️ Delete Wallet", callback_data=f"confirm_delete_wallet_{wallet_id}")],
                 [InlineKeyboardButton("🏠 Main Menu", callback_data="start_over")],
             ]
         
@@ -275,13 +271,13 @@ async def show_private_key(query, context, wallet_id):
             f"📍 <b>Wallet Address:</b>\n<code>{public_key}</code>\n\n"
             f"🔐 <b>Private Key:</b>\n<code>{private_key}</code>\n\n"
             f"⚠️ <b>SECURITY WARNING:</b>\n"
-            f"• Never share your private key with anyone!\n"
-            f"• Anyone with this key has full access to your funds\n"
-            f"• Store it securely offline\n"
-            f"• Delete this message after saving your key\n\n"
-            f"📱 <b>Import to MetaMask/WalletConnect:</b>\n"
-            f"Use this private key to import your wallet into MetaMask or WalletConnect on the Arbitrum network.\n\n"
-            f"ℹ️ <i>Tap on the key above to copy it</i>",
+            f"• NEVER share your private key with anyone!\n"
+            f"• Anyone with this key has FULL access to your funds\n\n"
+            f"📱 <b>Import to MetaMask:</b>\n"
+            f"• Use this private key to import account\n"
+            f"• Add Arbitrum network (Chain ID: 42161)\n\n"
+            f"💰 Only send funds on <b>Arbitrum</b>\n\n"
+            f"ℹ️ You can have up to <b>2 wallets and 2 bots</b> per account.",
             reply_markup=InlineKeyboardMarkup([
                 [InlineKeyboardButton("💼 Back to Wallets", callback_data="start_wallets")],
                 [InlineKeyboardButton("🏠 Main Menu", callback_data="start_over")],

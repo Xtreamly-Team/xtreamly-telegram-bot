@@ -100,7 +100,7 @@ def main() -> None:
     application.add_handler(
         CallbackQueryHandler(
             bot_callback,
-            pattern="^(select_wallet_|create_bot_|new_bot_exchange_|new_bot_leverage_|del_bot_|confirm_del_bot_|delete_bot_|bot_name_|exchange_|token_|size_|leverage_|bot_exchange_|bot_leverage_|create_bot_final|init_bot_with_keys|activate_bot_|deactivate_bot_|delete_bot_|initialize_bot_|start_delete_account|confirm_delete_account|consent_|confirm_del_|delete_wallet_cancel|create_wallet|bot_name_custom|view_private_key_)",
+            pattern="^(select_wallet_|create_bot_|new_bot_exchange_|new_bot_leverage_|del_bot_|confirm_del_bot_|delete_bot_|bot_name_|exchange_|token_|size_|leverage_|bot_exchange_|bot_leverage_|create_bot_final|init_bot_with_keys|activate_bot_|deactivate_bot_|delete_bot_|initialize_bot_|start_delete_account|confirm_delete_account|consent_|confirm_del_|delete_wallet_cancel|create_wallet|bot_name_custom|view_private_key_|confirm_delete_wallet_|execute_delete_wallet_|create_bot_from_callback|cancel_bot_creation)",
         )
     )
 

@@ -159,8 +159,12 @@ class APIClient:
                 return self.delete(f'users/{user_id}')
         return None
 
+    def delete_user(self, user_id: str) -> Optional[Dict[str, Any]]:
+        """Delete user by user ID (UUID)."""
+        return self.delete(f'users/{user_id}')
+
     # Wallet Management Methods
-    def create_wallet(self, wallet_data: Dict[str, Any]) -> Optional[Dict[str, Any]]:
+    def create_wallet(self, wallet_data: Dict[str, Any]) -> Optional[Dict[str, Any]]:                                                                           
         """Create a new wallet for a user."""
         return self.post('wallets', data=wallet_data)
     

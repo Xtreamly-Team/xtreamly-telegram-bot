@@ -21,6 +21,9 @@ async def show_bots_dashboard_impl(user, message):
     if not user_data or user_data.get("error"):
         await message.reply_text(
             f"❌ {user.first_name}, failed to retrieve your information.",
+            reply_markup=InlineKeyboardMarkup([
+                [InlineKeyboardButton("🏠 Main Menu", callback_data="start_over")]
+            ]),
             parse_mode="HTML",
         )
         return
@@ -30,6 +33,9 @@ async def show_bots_dashboard_impl(user, message):
     if not user_uuid:
         await message.reply_text(
             "❌ Unable to identify your account. Please try again.",
+            reply_markup=InlineKeyboardMarkup([
+                [InlineKeyboardButton("🏠 Main Menu", callback_data="start_over")]
+            ]),
             parse_mode="HTML",
         )
         return
@@ -37,11 +43,15 @@ async def show_bots_dashboard_impl(user, message):
     # Get all bots for this user
     bots_response = api_client.get_user_bots(user_uuid)
 
-    if not bots_response or (
+    # Check for actual errors (not empty list)
+    if bots_response is None or (
         isinstance(bots_response, dict) and bots_response.get("error")
     ):
         await message.reply_text(
             f"❌ {user.first_name}, failed to retrieve your bots.",
+            reply_markup=InlineKeyboardMarkup([
+                [InlineKeyboardButton("🏠 Main Menu", callback_data="start_over")]
+            ]),
             parse_mode="HTML",
         )
         return
@@ -93,7 +103,7 @@ async def show_bots_dashboard_impl(user, message):
         wallet_address = "N/A"
 
         if wallet_response and not wallet_response.get("error"):
-            wallet_name = wallet_response.get("name", "Wallet")
+            wallet_name = wallet_response.get("name") or "Wallet"
             wallet_address = wallet_response.get("public_key", "N/A")
 
         # Create dashboard URL
@@ -102,7 +112,8 @@ async def show_bots_dashboard_impl(user, message):
         )
 
         # Determine status
-        if not bot_initialized and not bot_active:
+        if not bot_initialized:
+            # Bot needs initialization regardless of active status
             status_emoji = "🔧"
             status_text = "Setup Required"
             status_help = "⚠️ Bot needs initialization before it can trade"
@@ -151,7 +162,7 @@ async def show_bots_dashboard_impl(user, message):
                     InlineKeyboardButton("🏠 Main Menu", callback_data="start_over"),
                 ],
             ]
-        else:  # bot is active
+        elif bot_initialized and bot_active:
             status_emoji = "🚀"
             status_text = "Active & Trading"
             status_help = "✓ Bot is actively trading"
@@ -175,6 +186,26 @@ async def show_bots_dashboard_impl(user, message):
                     InlineKeyboardButton("🏠 Main Menu", callback_data="start_over"),
                 ],
             ]
+        else:
+            # Fallback for any unexpected state
+            status_emoji = "❓"
+            status_text = "Unknown Status"
+            status_help = "⚠️ Please contact support"
+            
+            keyboard = [
+                [
+                    InlineKeyboardButton("🚀 Dashboard", url=dashboard_url),
+                ],
+                [
+                    InlineKeyboardButton(
+                        "🗑️ Remove Bot", callback_data=f"delete_bot_{bot_id}"
+                    )
+                ],
+                [
+                    InlineKeyboardButton("💼 My Wallets", callback_data="start_wallets"),
+                    InlineKeyboardButton("🏠 Main Menu", callback_data="start_over"),
+                ],
+            ]
 
         bot_info = f"""🤖 <b>Bot for {wallet_name}</b>
 
@@ -184,9 +215,10 @@ async def show_bots_dashboard_impl(user, message):
 <b>Configuration:</b>
 🏢 Exchange: {exchange.title()}
 ⚡ Leverage: {leverage}x
-📍 Wallet: <code>{wallet_address[:8]}...{wallet_address[-6:]}</code>
+📍 Wallet: <code>{wallet_address}</code>
+🌐 Network: <b>Arbitrum</b>
 
-ℹ️ <i>You can have up to 2 bots per account</i>
+ℹ️ <i>You can have up to <b>2 bots per account</b></i>
 """
 
         reply_markup = InlineKeyboardMarkup(keyboard)
@@ -216,12 +248,19 @@ async def activate_bot(query, context):
         else:
             await query.message.reply_text(
                 "❌ Failed to start bot. Please try again.",
+                reply_markup=InlineKeyboardMarkup([
+                    [InlineKeyboardButton("🤖 My Bots", callback_data="start_bots")],
+                    [InlineKeyboardButton("🏠 Main Menu", callback_data="start_over")]
+                ]),
                 parse_mode="HTML",
             )
     except Exception as e:
         logger.error(f"Error starting bot: {e}", exc_info=True)
         await query.message.reply_text(
             "❌ An error occurred. Please try again later.",
+            reply_markup=InlineKeyboardMarkup([
+                [InlineKeyboardButton("🏠 Main Menu", callback_data="start_over")]
+            ]),
             parse_mode="HTML",
         )
 
@@ -243,12 +282,19 @@ async def deactivate_bot(query, context):
         else:
             await query.message.reply_text(
                 "❌ Failed to stop bot. Please try again.",
+                reply_markup=InlineKeyboardMarkup([
+                    [InlineKeyboardButton("🤖 My Bots", callback_data="start_bots")],
+                    [InlineKeyboardButton("🏠 Main Menu", callback_data="start_over")]
+                ]),
                 parse_mode="HTML",
             )
     except Exception as e:
         logger.error(f"Error stopping bot: {e}", exc_info=True)
         await query.message.reply_text(
             "❌ An error occurred. Please try again later.",
+            reply_markup=InlineKeyboardMarkup([
+                [InlineKeyboardButton("🏠 Main Menu", callback_data="start_over")]
+            ]),
             parse_mode="HTML",
         )
 
@@ -270,12 +316,19 @@ async def delete_bot(query, context):
         else:
             await query.message.reply_text(
                 "❌ Failed to remove bot. Please try again.",
+                reply_markup=InlineKeyboardMarkup([
+                    [InlineKeyboardButton("🤖 My Bots", callback_data="start_bots")],
+                    [InlineKeyboardButton("🏠 Main Menu", callback_data="start_over")]
+                ]),
                 parse_mode="HTML",
             )
     except Exception as e:
         logger.error(f"Error deleting bot: {e}", exc_info=True)
         await query.message.reply_text(
             "❌ An error occurred. Please try again later.",
+            reply_markup=InlineKeyboardMarkup([
+                [InlineKeyboardButton("🏠 Main Menu", callback_data="start_over")]
+            ]),
             parse_mode="HTML",
         )
 
@@ -291,6 +344,10 @@ async def initialize_bot_from_bots_list(query, context):
         if not bot_data or bot_data.get("error"):
             await query.message.reply_text(
                 "❌ Unable to retrieve bot information. Please try again.",
+                reply_markup=InlineKeyboardMarkup([
+                    [InlineKeyboardButton("🤖 My Bots", callback_data="start_bots")],
+                    [InlineKeyboardButton("🏠 Main Menu", callback_data="start_over")]
+                ]),
                 parse_mode="HTML",
             )
             return
@@ -299,6 +356,10 @@ async def initialize_bot_from_bots_list(query, context):
         if not wallet_id:
             await query.message.reply_text(
                 "❌ Bot is not assigned to a wallet.",
+                reply_markup=InlineKeyboardMarkup([
+                    [InlineKeyboardButton("🤖 My Bots", callback_data="start_bots")],
+                    [InlineKeyboardButton("🏠 Main Menu", callback_data="start_over")]
+                ]),
                 parse_mode="HTML",
             )
             return
@@ -308,6 +369,9 @@ async def initialize_bot_from_bots_list(query, context):
         if not user_data or user_data.get("error"):
             await query.message.reply_text(
                 "❌ Unable to retrieve user information.",
+                reply_markup=InlineKeyboardMarkup([
+                    [InlineKeyboardButton("🏠 Main Menu", callback_data="start_over")]
+                ]),
                 parse_mode="HTML",
             )
             return
@@ -319,6 +383,9 @@ async def initialize_bot_from_bots_list(query, context):
         if not keys_response or keys_response.get("error"):
             await query.message.reply_text(
                 "❌ Unable to retrieve wallet keys.",
+                reply_markup=InlineKeyboardMarkup([
+                    [InlineKeyboardButton("🏠 Main Menu", callback_data="start_over")]
+                ]),
                 parse_mode="HTML",
             )
             return
@@ -334,6 +401,10 @@ async def initialize_bot_from_bots_list(query, context):
         if not wallet:
             await query.message.reply_text(
                 "❌ Wallet not found.",
+                reply_markup=InlineKeyboardMarkup([
+                    [InlineKeyboardButton("💼 My Wallets", callback_data="start_wallets")],
+                    [InlineKeyboardButton("🏠 Main Menu", callback_data="start_over")]
+                ]),
                 parse_mode="HTML",
             )
             return
@@ -342,22 +413,52 @@ async def initialize_bot_from_bots_list(query, context):
         if not private_key:
             await query.message.reply_text(
                 "❌ Private key not available.",
+                reply_markup=InlineKeyboardMarkup([
+                    [InlineKeyboardButton("💼 My Wallets", callback_data="start_wallets")],
+                    [InlineKeyboardButton("🏠 Main Menu", callback_data="start_over")]
+                ]),
                 parse_mode="HTML",
             )
             return
 
-        # Initialize the bot
-        init_result = api_client.initialize_bot(bot_id, private_key)
+        # Send loading message
+        loading_msg = await query.message.reply_text(
+            "⏳ <b>Initializing bot...</b>\n\nPlease wait, this may take a moment.",
+            parse_mode="HTML",
+        )
+
+        # Initialize the bot (API retrieves private key from backend)
+        init_result = api_client.initialize_bot(bot_id)
 
         if init_result and not init_result.get("error"):
-            await query.message.reply_text(
+            # Get position size for funding info
+            position_size = bot_data.get("position_size", 0)
+            try:
+                position_size_float = float(position_size)
+                gas_estimate = 5  # Estimated gas fees in USDC
+                total_needed = position_size_float + gas_estimate
+                
+                funding_text = (
+                    f"⚠️ <b>Funding Required:</b>\n"
+                    f"• Position Size: ${position_size_float:.2f} USDC\n"
+                    f"• Gas Fees: ~${gas_estimate} USDC\n"
+                    f"• <b>Total Needed: ${total_needed:.2f} USDC</b>\n"
+                    f"• Network: <b>Arbitrum</b>\n"
+                    f"• View wallet address in /wallets"
+                )
+            except (ValueError, TypeError):
+                funding_text = (
+                    f"⚠️ <b>Funding Required:</b>\n"
+                    f"• Position Size: ${position_size} USDC + gas fees\n"
+                    f"• Network: <b>Arbitrum</b>\n"
+                    f"• View wallet address in /wallets"
+                )
+            
+            await loading_msg.edit_text(
                 f"✅ <b>Bot Initialized Successfully!</b>\n\n"
-                f"Your bot is now connected to your wallet and ready to trade.\n\n"
-                f"⚠️ <b>Important:</b> Make sure your wallet has USDC funds on the Arbitrum network.\n\n"
-                f"<b>Next Steps:</b>\n"
-                f"• Fund your wallet with USDC on Arbitrum\n"
-                f"• Start your bot to begin automated trading\n"
-                f"• Monitor performance via the Dashboard",
+                f"Your bot is now ready to trade.\n\n"
+                f"{funding_text}\n\n"
+                f"ℹ️ You can have up to <b>2 wallets and 2 bots</b> per account.",
                 reply_markup=InlineKeyboardMarkup([
                     [
                         InlineKeyboardButton(
@@ -377,16 +478,23 @@ async def initialize_bot_from_bots_list(query, context):
             )
         else:
             error_msg = init_result.get("detail", "Unknown error") if isinstance(init_result, dict) else "Unknown error"
-            await query.message.reply_text(
+            await loading_msg.edit_text(
                 f"❌ Failed to initialize bot.\n\n"
                 f"Error: {error_msg}\n\n"
                 f"Please try again or contact support.",
+                reply_markup=InlineKeyboardMarkup([
+                    [InlineKeyboardButton("🤖 My Bots", callback_data="start_bots")],
+                    [InlineKeyboardButton("🏠 Main Menu", callback_data="start_over")]
+                ]),
                 parse_mode="HTML",
             )
     except Exception as e:
         logger.error(f"Error initializing bot: {e}", exc_info=True)
-        await query.message.reply_text(
+        await loading_msg.edit_text(
             "❌ An error occurred while initializing the bot. Please try again later.",
+            reply_markup=InlineKeyboardMarkup([
+                [InlineKeyboardButton("🏠 Main Menu", callback_data="start_over")]
+            ]),
             parse_mode="HTML",
         )
 
@@ -401,6 +509,9 @@ async def create_bot_for_specific_wallet(query, context, wallet_id):
         if not user_data or user_data.get("error"):
             await query.message.reply_text(
                 "❌ Unable to retrieve user information. Please try again later.",
+                reply_markup=InlineKeyboardMarkup([
+                    [InlineKeyboardButton("🏠 Main Menu", callback_data="start_over")]
+                ]),
                 parse_mode="HTML",
             )
             return
@@ -419,6 +530,11 @@ async def create_bot_for_specific_wallet(query, context, wallet_id):
             await query.message.reply_text(
                 f"❌ This wallet already has a bot assigned.\n\n"
                 f"Each wallet can only have one bot. Please use /bots to manage your existing bot.",
+                reply_markup=InlineKeyboardMarkup([
+                    [InlineKeyboardButton("🤖 My Bots", callback_data="start_bots")],
+                    [InlineKeyboardButton("💼 My Wallets", callback_data="start_wallets")],
+                    [InlineKeyboardButton("🏠 Main Menu", callback_data="start_over")]
+                ]),
                 parse_mode="HTML",
             )
             return
@@ -429,8 +545,8 @@ async def create_bot_for_specific_wallet(query, context, wallet_id):
         # Prompt for exchange selection
         keyboard = [
             [
-                InlineKeyboardButton("GMX", callback_data=f"new_bot_exchange_gmx_{wallet_id}"),
-                InlineKeyboardButton("Hyperliquid", callback_data=f"new_bot_exchange_hyperliquid_{wallet_id}"),
+                InlineKeyboardButton("GMX", callback_data="new_bot_exchange_gmx"),
+                InlineKeyboardButton("Hyperliquid", callback_data="new_bot_exchange_hyperliquid"),
             ],
             [
                 InlineKeyboardButton("🏠 Main Menu", callback_data="start_over"),
@@ -450,6 +566,9 @@ async def create_bot_for_specific_wallet(query, context, wallet_id):
         logger.error(f"Error creating bot for wallet: {e}", exc_info=True)
         await query.message.reply_text(
             "❌ An error occurred. Please try again later.",
+            reply_markup=InlineKeyboardMarkup([
+                [InlineKeyboardButton("🏠 Main Menu", callback_data="start_over")]
+            ]),
             parse_mode="HTML",
         )
 
@@ -457,42 +576,59 @@ async def create_bot_for_specific_wallet(query, context, wallet_id):
 async def create_bot_from_callback(query, context):
     """Handle bot creation from callback button"""
     user = query.from_user
+    logger.info(f"create_bot_from_callback called for user {user.id}")
 
     # Get user info
     user_data = api_client.get_user(user.id)
+    logger.info(f"User data response: {user_data}")
 
     if not user_data or user_data.get("error"):
         await query.message.reply_text(
             f"❌ {user.first_name}, failed to retrieve your information.",
+            reply_markup=InlineKeyboardMarkup([
+                [InlineKeyboardButton("🏠 Main Menu", callback_data="start_over")]
+            ]),
             parse_mode="HTML",
         )
         return
 
     user_uuid = str(user_data.get("user_id")) if user_data.get("user_id") else None
+    logger.info(f"User UUID: {user_uuid}")
 
     # Get user's wallets
     wallets_response = api_client.get_user_wallets(user_uuid)
+    logger.info(f"Wallets response: {wallets_response}")
+    
     wallets = (
         wallets_response.get("wallets", [])
         if isinstance(wallets_response, dict)
         else wallets_response
     )
+    logger.info(f"Parsed wallets: {wallets}")
 
     if not wallets:
+        logger.info("No wallets found, sending error message")
         await query.message.reply_text(
             f"❌ {user.first_name}, you need a wallet first.\n\n"
             f"Use /create_wallet to create your wallet, then come back to create a bot.",
+            reply_markup=InlineKeyboardMarkup([
+                [InlineKeyboardButton("➕ Create Wallet", callback_data="create_wallet")],
+                [InlineKeyboardButton("🏠 Main Menu", callback_data="start_over")]
+            ]),
             parse_mode="HTML",
         )
         return
 
     # Handle wallet selection for bot creation
+    logger.info(f"Found {len(wallets)} wallets")
     if len(wallets) == 1:
         # Only one wallet, use it directly
         wallet_id = wallets[0].get("wallet_id")
+        logger.info(f"Single wallet found, using wallet_id: {wallet_id}")
         await create_bot_for_specific_wallet(query, context, wallet_id)
     else:
         # Multiple wallets, show selection
+        logger.info("Multiple wallets found, showing selection")
         from handlers.callbacks import show_wallet_selection_for_bot_callback
         await show_wallet_selection_for_bot_callback(query, context)
 
