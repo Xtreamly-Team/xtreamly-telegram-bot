@@ -2051,7 +2051,7 @@ async def select_bot_leverage(query, context, leverage):
             "wallet_id": str(selected_wallet["wallet_id"]),  # Convert UUID to string
             "exchange": config["exchange"],
             "token": "ETH",  # Fixed token
-            "size": 100,  # Default size for API, will be adjusted based on wallet balance
+            "size": 40, # Just for testing (Will be reverted to 100 ro any amount after),
             "leverage": leverage,
             "meta_data": {"created_via": "telegram_bot", "telegram_user_id": user.id},
         }
