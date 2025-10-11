@@ -5,10 +5,12 @@ This bot provides a comprehensive interface for managing trading wallets and bot
 through Telegram messaging.
 
 Features:
-- Wallet management (create, delete, view)
+- Wallet management (view wallets and private keys)
 - Trading bot creation and management
 - Account settings and profile management
 - Real-time notifications and status updates
+
+Note: Two wallets are automatically created when users sign up
 
 The bot is structured with:
 - handlers/ - Command and callback handlers
@@ -79,28 +81,22 @@ def main() -> None:
     application.add_handler(CommandHandler("profile", profile_command))
     application.add_handler(CommandHandler("delete", delete_command))
     application.add_handler(CommandHandler("wallets", wallets_command))
-    application.add_handler(CommandHandler("create_wallet", create_wallet_command))
-    application.add_handler(CommandHandler("delete_wallet", delete_wallet_command))
+    # Wallet creation/deletion commands removed - wallets are auto-created on signup
     application.add_handler(CommandHandler("create_bot", create_bot_command))
     application.add_handler(CommandHandler("bots", bots_command))
     application.add_handler(CommandHandler("delete_bot", delete_bot_command))
     application.add_handler(CommandHandler("cancel", cancel_command))
 
     # Add callback query handlers
-    application.add_handler(CallbackQueryHandler(start_callback, pattern="^start_"))
+    application.add_handler(CallbackQueryHandler(start_callback, pattern="^(start_|show_other_commands|show_help|show_status|show_support)"))
     application.add_handler(CallbackQueryHandler(profile_callback, pattern="^profile_"))
     application.add_handler(CallbackQueryHandler(consent_callback, pattern="^consent_"))
-    application.add_handler(
-        CallbackQueryHandler(
-            delete_wallet_callback,
-            pattern="^(del_w_|confirm_del_|delete_wallet_cancel)",
-        )
-    )
+    # Wallet deletion callback handler removed - wallets cannot be deleted individually
     # Note: delete_callback not implemented yet
     application.add_handler(
         CallbackQueryHandler(
             bot_callback,
-            pattern="^(select_wallet_|create_bot_|new_bot_exchange_|new_bot_leverage_|del_bot_|confirm_del_bot_|delete_bot_|bot_name_|exchange_|token_|size_|leverage_|bot_exchange_|bot_leverage_|create_bot_final|init_bot_with_keys|activate_bot_|deactivate_bot_|delete_bot_|initialize_bot_|start_delete_account|confirm_delete_account|consent_|confirm_del_|delete_wallet_cancel|create_wallet|bot_name_custom|view_private_key_|confirm_delete_wallet_|execute_delete_wallet_|create_bot_from_callback|cancel_bot_creation)",
+            pattern="^(select_wallet_|create_bot_|new_bot_exchange_|new_bot_leverage_|del_bot_|confirm_del_bot_|delete_bot_|bot_name_|exchange_|token_|size_|leverage_|bot_exchange_|bot_leverage_|create_bot_final|init_bot_with_keys|activate_bot_|deactivate_bot_|delete_bot_|initialize_bot_|start_automated_trading_|start_delete_account|confirm_delete_account|view_private_key_|view_wallet_info_|create_bot_from_callback|cancel_bot_creation)",
         )
     )
 

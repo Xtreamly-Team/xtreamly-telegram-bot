@@ -18,7 +18,7 @@ async def show_account_management_impl(user, message, is_from_command=False):
     user_data = api_client.get_user(user.id)
 
     if not user_data or user_data.get("error"):
-        await message.reply_text(
+        await message.edit_text(
             f"❌ {user.first_name}, failed to retrieve your profile information.",
             parse_mode="HTML",
         )
@@ -74,14 +74,6 @@ async def show_account_management_impl(user, message, is_from_command=False):
         keyboard = [
             [
                 InlineKeyboardButton(
-                    "💼 My Wallets", callback_data="start_wallets"
-                ),
-                InlineKeyboardButton(
-                    "🤖 My Bots", callback_data="start_bots"
-                ),
-            ],
-            [
-                InlineKeyboardButton(
                     "🏠 Main Menu",
                     callback_data="start_over",
                 ),
@@ -98,14 +90,6 @@ async def show_account_management_impl(user, message, is_from_command=False):
             ],
             [
                 InlineKeyboardButton(
-                    "💼 My Wallets", callback_data="start_wallets"
-                ),
-                InlineKeyboardButton(
-                    "🤖 My Bots", callback_data="start_bots"
-                ),
-            ],
-            [
-                InlineKeyboardButton(
                     "🗑️ Delete Account",
                     callback_data="start_delete_account",
                 ),
@@ -113,7 +97,7 @@ async def show_account_management_impl(user, message, is_from_command=False):
         ]
 
     reply_markup = InlineKeyboardMarkup(keyboard)
-    await message.reply_text(
+    await message.edit_text(
         profile_text, reply_markup=reply_markup, parse_mode="HTML"
     )
 
@@ -144,7 +128,7 @@ async def show_delete_account_confirmation(query, context):
     ]
     reply_markup = InlineKeyboardMarkup(keyboard)
 
-    await query.message.reply_text(
+    await query.message.edit_text(
         f"⚠️ <b>Delete Account</b>\n\n"
         f"{user.first_name}, are you sure you want to delete your account?\n\n"
         f"<b>This action will:</b>\n"
@@ -165,7 +149,7 @@ async def confirm_delete_account(query, context):
         # Get user info
         user_data = api_client.get_user(user.id)
         if not user_data or user_data.get("error"):
-            await query.message.reply_text(
+            await query.message.edit_text(
                 "❌ Unable to retrieve user information.",
                 parse_mode="HTML",
             )
@@ -177,7 +161,7 @@ async def confirm_delete_account(query, context):
         result = api_client.delete_user(user_uuid)
 
         if result and not result.get("error"):
-            await query.message.reply_text(
+            await query.message.edit_text(
                 f"✅ <b>Account Deleted</b>\n\n"
                 f"{user.first_name}, your account has been successfully deleted.\n\n"
                 f"All your wallets, bots, and data have been removed.\n\n"
@@ -186,7 +170,7 @@ async def confirm_delete_account(query, context):
             )
         else:
             error_msg = result.get("detail", "Unknown error") if isinstance(result, dict) else "Unknown error"
-            await query.message.reply_text(
+            await query.message.edit_text(
                 f"❌ Failed to delete account.\n\n"
                 f"Error: {error_msg}\n\n"
                 f"Please try again or contact support.",
@@ -194,7 +178,7 @@ async def confirm_delete_account(query, context):
             )
     except Exception as e:
         logger.error(f"Error deleting account: {e}", exc_info=True)
-        await query.message.reply_text(
+        await query.message.edit_text(
             "❌ An error occurred. Please try again later.",
             parse_mode="HTML",
         )

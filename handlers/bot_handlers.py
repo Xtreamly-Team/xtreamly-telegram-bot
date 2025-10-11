@@ -9,34 +9,39 @@ from config import DASHBOARD_BASE_URL
 logger = logging.getLogger(__name__)
 
 
-async def show_bots_dashboard_impl(user, message):
+async def show_bots_dashboard_impl(user, message, is_from_callback=True):
     """Shared implementation for showing bots dashboard.
     
     Args:
         user: The telegram user object
         message: The message object to reply to
+        is_from_callback: True if called from callback (edit), False if from command (reply)
     """
+    # Helper function to send or edit based on source
+    async def send_message(text, reply_markup=None, parse_mode="HTML"):
+        if is_from_callback:
+            await message.edit_text(text, reply_markup=reply_markup, parse_mode=parse_mode)
+        else:
+            await message.reply_text(text, reply_markup=reply_markup, parse_mode=parse_mode)
     user_data = api_client.get_user(user.id)
 
     if not user_data or user_data.get("error"):
-        await message.reply_text(
+        await send_message(
             f"❌ {user.first_name}, failed to retrieve your information.",
             reply_markup=InlineKeyboardMarkup([
                 [InlineKeyboardButton("🏠 Main Menu", callback_data="start_over")]
-            ]),
-            parse_mode="HTML",
+            ])
         )
         return
 
     user_uuid = str(user_data.get("user_id")) if user_data.get("user_id") else None
 
     if not user_uuid:
-        await message.reply_text(
+        await send_message(
             "❌ Unable to identify your account. Please try again.",
             reply_markup=InlineKeyboardMarkup([
                 [InlineKeyboardButton("🏠 Main Menu", callback_data="start_over")]
-            ]),
-            parse_mode="HTML",
+            ])
         )
         return
 
@@ -47,12 +52,11 @@ async def show_bots_dashboard_impl(user, message):
     if bots_response is None or (
         isinstance(bots_response, dict) and bots_response.get("error")
     ):
-        await message.reply_text(
+        await send_message(
             f"❌ {user.first_name}, failed to retrieve your bots.",
             reply_markup=InlineKeyboardMarkup([
                 [InlineKeyboardButton("🏠 Main Menu", callback_data="start_over")]
-            ]),
-            parse_mode="HTML",
+            ])
         )
         return
 
@@ -67,24 +71,18 @@ async def show_bots_dashboard_impl(user, message):
             ],
             [
                 InlineKeyboardButton(
-                    "💼 My Wallets", callback_data="start_wallets"
-                ),
-            ],
-            [
-                InlineKeyboardButton(
                     "🏠 Main Menu", callback_data="start_over"
                 ),
             ],
         ]
         reply_markup = InlineKeyboardMarkup(keyboard)
 
-        await message.reply_text(
+        await send_message(
             f"🤖 <b>Your Trading Bots</b>\n\n"
             f"{user.first_name}, you don't have any bots yet.\n\n"
-            f"<b>Create your first bot to start automated trading!</b>\n\n"
+            f"<b>Create your first bot to Start Trading Now!!</b>\n\n"
             f"ℹ️ <i>You can have up to 2 bots per account</i>",
-            reply_markup=reply_markup,
-            parse_mode="HTML",
+            reply_markup=reply_markup
         )
         return
 
@@ -106,133 +104,190 @@ async def show_bots_dashboard_impl(user, message):
             wallet_name = wallet_response.get("name") or "Wallet"
             wallet_address = wallet_response.get("public_key", "N/A")
 
-        # Create dashboard URL
-        dashboard_url = (
-            f"{DASHBOARD_BASE_URL}?wallet={wallet_address}&exchange={exchange}"
-        )
+        # Create dashboard URL based on exchange
+        if exchange.lower() == "gmx":
+            dashboard_url = f"https://app.gmx.io/#/accounts/{wallet_address}?network=arbitrum&v=2"
+            coinglass_url = f"https://www.coinglass.com/hyperliquid/{wallet_address}"
+        else:  # hyperliquid
+            dashboard_url = "https://app.hyperliquid.xyz/"
+            coinglass_url = f"https://www.coinglass.com/hyperliquid/{wallet_address}"
 
-        # Determine status
-        if not bot_initialized:
-            # Bot needs initialization regardless of active status
-            status_emoji = "🔧"
-            status_text = "Setup Required"
-            status_help = "⚠️ Bot needs initialization before it can trade"
+        # Create Arbiscan link
+        arbiscan_url = f"https://arbiscan.io/address/{wallet_address}"
+        
+        # Simplified display with single button based on bot state
+        if not bot_initialized or not bot_active:
+            # Bot needs to be started (will handle initialization automatically)
+            bot_info = f"""🤖 <b>{wallet_name} Trading Bot</b>
+
+<b>Bot Configuration:</b>
+🏢 Exchange: <b>{exchange.title()}</b>
+⚡ Leverage: <b>{leverage}x</b>
+
+<b>💼 Wallet Info:</b>
+📍 Address: <code>{wallet_address}</code>
+
+💰 <b>Before Starting:</b>
+Fund your wallet with <b>$100 USDC</b> + <b>ETH for gas</b> on <b>Arbitrum network</b>.
+
+ℹ️ The bot will be automatically initialized when you start trading."""
             
             keyboard = [
                 [
                     InlineKeyboardButton(
-                        "🔑 Initialize Bot",
-                        callback_data=f"initialize_bot_{bot_id}",
+                        "🚀 Start Trading",
+                        callback_data=f"start_automated_trading_{bot_id}",
                     )
                 ],
                 [
-                    InlineKeyboardButton("🚀 Dashboard", url=dashboard_url),
+                    InlineKeyboardButton("📊 Dashboard", url=dashboard_url),
+                    InlineKeyboardButton("📈 Coinglass", url=coinglass_url),
+                ],
+                [
+                    InlineKeyboardButton("🔍 Arbiscan", url=arbiscan_url),
+                    InlineKeyboardButton("🔑 Private Key", callback_data=f"view_private_key_{wallet_id}"),
                 ],
                 [
                     InlineKeyboardButton(
                         "🗑️ Remove Bot", callback_data=f"delete_bot_{bot_id}"
                     )
                 ],
-                [
-                    InlineKeyboardButton("💼 My Wallets", callback_data="start_wallets"),
-                    InlineKeyboardButton("🏠 Main Menu", callback_data="start_over"),
-                ],
-            ]
-        elif bot_initialized and not bot_active:
-            status_emoji = "⏸️"
-            status_text = "Ready to Start"
-            status_help = "✓ Bot is initialized and ready to trade"
-            
-            keyboard = [
-                [
-                    InlineKeyboardButton(
-                        "▶️ Start Bot", callback_data=f"activate_bot_{bot_id}"
-                    )
-                ],
-                [
-                    InlineKeyboardButton("🚀 Dashboard", url=dashboard_url),
-                ],
-                [
-                    InlineKeyboardButton(
-                        "🗑️ Remove Bot", callback_data=f"delete_bot_{bot_id}"
-                    )
-                ],
-                [
-                    InlineKeyboardButton("💼 My Wallets", callback_data="start_wallets"),
-                    InlineKeyboardButton("🏠 Main Menu", callback_data="start_over"),
-                ],
-            ]
-        elif bot_initialized and bot_active:
-            status_emoji = "🚀"
-            status_text = "Active & Trading"
-            status_help = "✓ Bot is actively trading"
-            
-            keyboard = [
-                [
-                    InlineKeyboardButton(
-                        "⏸️ Stop Bot", callback_data=f"deactivate_bot_{bot_id}"
-                    )
-                ],
-                [
-                    InlineKeyboardButton("🚀 Dashboard", url=dashboard_url),
-                ],
-                [
-                    InlineKeyboardButton(
-                        "🗑️ Remove Bot", callback_data=f"delete_bot_{bot_id}"
-                    )
-                ],
-                [
-                    InlineKeyboardButton("💼 My Wallets", callback_data="start_wallets"),
-                    InlineKeyboardButton("🏠 Main Menu", callback_data="start_over"),
-                ],
+                [InlineKeyboardButton("🏠 Main Menu", callback_data="start_over")],
             ]
         else:
-            # Fallback for any unexpected state
-            status_emoji = "❓"
-            status_text = "Unknown Status"
-            status_help = "⚠️ Please contact support"
+            # Bot is active and trading
+            bot_info = f"""🤖 <b>{wallet_name} Trading Bot</b>
+
+✅ <b>Status:</b> Active & Trading
+
+<b>Bot Configuration:</b>
+🏢 Exchange: <b>{exchange.title()}</b>
+⚡ Leverage: <b>{leverage}x</b>
+
+<b>💼 Wallet Info:</b>
+📍 Address: <code>{wallet_address}</code>
+
+🚀 Monitor your bot performance on the dashboard."""
             
             keyboard = [
                 [
-                    InlineKeyboardButton("🚀 Dashboard", url=dashboard_url),
+                    InlineKeyboardButton("📊 Dashboard", url=dashboard_url),
+                    InlineKeyboardButton("📈 Coinglass", url=coinglass_url),
+                ],
+                [
+                    InlineKeyboardButton("🔍 Arbiscan", url=arbiscan_url),
+                    InlineKeyboardButton("🔑 Private Key", callback_data=f"view_private_key_{wallet_id}"),
+                ],
+                [
+                    InlineKeyboardButton(
+                        "⏸️ Stop Trading", callback_data=f"deactivate_bot_{bot_id}"
+                    ),
                 ],
                 [
                     InlineKeyboardButton(
                         "🗑️ Remove Bot", callback_data=f"delete_bot_{bot_id}"
                     )
                 ],
-                [
-                    InlineKeyboardButton("💼 My Wallets", callback_data="start_wallets"),
-                    InlineKeyboardButton("🏠 Main Menu", callback_data="start_over"),
-                ],
+                [InlineKeyboardButton("🏠 Main Menu", callback_data="start_over")],
             ]
 
-        bot_info = f"""🤖 <b>Bot for {wallet_name}</b>
-
-{status_emoji} <b>Status:</b> {status_text}
-{status_help}
-
-<b>Configuration:</b>
-🏢 Exchange: {exchange.title()}
-⚡ Leverage: {leverage}x
-📍 Wallet: <code>{wallet_address}</code>
-
-💰 <b>Funding:</b>
-• Network: <b>Arbitrum</b> (only send on Arbitrum)
-
-• Import wallet to MetaMask using private key
-
-ℹ️ <i>You can have up to <b>2 bots per account</b></i>
-"""
-
         reply_markup = InlineKeyboardMarkup(keyboard)
+        # For bot list, always send new messages (not edit) for each bot
         await message.reply_text(bot_info, reply_markup=reply_markup, parse_mode="HTML")
 
 
 async def show_bots_dashboard(query, context):
     """Show bots dashboard - callback wrapper"""
     user = query.from_user
-    await show_bots_dashboard_impl(user, query.message)
+    await show_bots_dashboard_impl(user, query.message, is_from_callback=True)
+
+
+async def start_automated_trading(query, context):
+    """Start Trading Now! - handles initialization and activation in one step"""
+    bot_id = query.data.replace("start_automated_trading_", "")
+    user = query.from_user
+    
+    try:
+        # Get bot details
+        bot_data = api_client.get_bot_by_id(bot_id)
+        if not bot_data or bot_data.get("error"):
+            await query.message.edit_text(
+                "❌ Unable to retrieve bot information. Please try again.",
+                reply_markup=InlineKeyboardMarkup([
+                    [InlineKeyboardButton("🏠 Main Menu", callback_data="start_over")]
+                ]),
+                parse_mode="HTML",
+            )
+            return
+        
+        bot_initialized = bot_data.get("is_initialized", False)
+        bot_active = bot_data.get("is_active", False)
+        
+        # Send loading message
+        loading_msg = await query.message.edit_text(
+            "⏳ <b>Starting your bot...</b>\n\nPlease wait a moment.",
+            parse_mode="HTML",
+        )
+        
+        # Step 1: Initialize if not already initialized
+        if not bot_initialized:
+            logger.info(f"Bot {bot_id} not initialized, initializing first...")
+            init_result = api_client.initialize_bot(bot_id)
+            
+            if not init_result or init_result.get("error"):
+                error_msg = init_result.get("detail", "Unknown error") if isinstance(init_result, dict) else "Unknown error"
+                await loading_msg.edit_text(
+                    f"❌ Failed to initialize bot.\n\n"
+                    f"Error: {error_msg}\n\n"
+                    f"Please ensure your wallet is funded and try again.",
+                    reply_markup=InlineKeyboardMarkup([
+                        [InlineKeyboardButton("🤖 My Bots", callback_data="start_bots")],
+                        [InlineKeyboardButton("🏠 Main Menu", callback_data="start_over")]
+                    ]),
+                    parse_mode="HTML",
+                )
+                return
+            
+            logger.info(f"Bot {bot_id} initialized successfully")
+        
+        # Step 2: Activate the bot if not already active
+        if not bot_active:
+            logger.info(f"Activating bot {bot_id}...")
+            activate_result = api_client.activate_bot(bot_id)
+            
+            if not activate_result or activate_result.get("error"):
+                await loading_msg.edit_text(
+                    "❌ Bot initialized but failed to start trading.\n\n"
+                    "Please try again from My Bots.",
+                    reply_markup=InlineKeyboardMarkup([
+                        [InlineKeyboardButton("🤖 My Bots", callback_data="start_bots")],
+                        [InlineKeyboardButton("🏠 Main Menu", callback_data="start_over")]
+                    ]),
+                    parse_mode="HTML",
+                )
+                return
+        
+        # Success!
+        await loading_msg.edit_text(
+            f"✅ <b>Bot Started Successfully!</b>\n\n"
+            f"Your bot is now trading automatically.\n\n"
+            f"Monitor performance and manage your bot anytime.",
+            reply_markup=InlineKeyboardMarkup([
+                [InlineKeyboardButton("🤖 My Bots", callback_data="start_bots")],
+                [InlineKeyboardButton("🏠 Main Menu", callback_data="start_over")]
+            ]),
+            parse_mode="HTML",
+        )
+        
+    except Exception as e:
+        logger.error(f"Error starting automated trading: {e}", exc_info=True)
+        await query.message.edit_text(
+            "❌ An error occurred. Please try again later.",
+            reply_markup=InlineKeyboardMarkup([
+                [InlineKeyboardButton("🏠 Main Menu", callback_data="start_over")]
+            ]),
+            parse_mode="HTML",
+        )
 
 
 async def activate_bot(query, context):
@@ -241,66 +296,91 @@ async def activate_bot(query, context):
     user = query.from_user
 
     try:
+        # Show loading state by editing the message
+        await query.message.edit_text(
+            "⏳ <b>Starting your bot...</b>\n\nPlease wait a moment.",
+            parse_mode="HTML",
+        )
+        
         result = api_client.activate_bot(bot_id)
         if result and not result.get("error"):
-            await query.message.reply_text(
-                f"✅ Bot started successfully!\n\nYour bot is now actively trading. Monitor it via the Dashboard.",
+            await query.message.edit_text(
+                f"<b>Bot Started Successfully!</b>\n\n"
+                f"Your bot is now actively trading.\n\n"
+                f"Monitor it via the Dashboard.",
+                reply_markup=InlineKeyboardMarkup([
+                    [InlineKeyboardButton("🏠 Main Menu", callback_data="start_over")]
+                ]),
                 parse_mode="HTML",
             )
-            # Refresh bots dashboard
-            await show_bots_dashboard_impl(user, query.message)
         else:
-            await query.message.reply_text(
-                "❌ Failed to start bot. Please try again.",
+            await query.message.edit_text(
+                "❌ <b>Failed to Start Bot</b>\n\n"
+                "Please try again.",
                 reply_markup=InlineKeyboardMarkup([
-                    [InlineKeyboardButton("🤖 My Bots", callback_data="start_bots")],
                     [InlineKeyboardButton("🏠 Main Menu", callback_data="start_over")]
                 ]),
                 parse_mode="HTML",
             )
     except Exception as e:
         logger.error(f"Error starting bot: {e}", exc_info=True)
-        await query.message.reply_text(
-            "❌ An error occurred. Please try again later.",
-            reply_markup=InlineKeyboardMarkup([
-                [InlineKeyboardButton("🏠 Main Menu", callback_data="start_over")]
-            ]),
-            parse_mode="HTML",
-        )
+        try:
+            await query.message.edit_text(
+                "❌ An error occurred. Please try again later.",
+                reply_markup=InlineKeyboardMarkup([
+                    [InlineKeyboardButton("🏠 Main Menu", callback_data="start_over")]
+                ]),
+                parse_mode="HTML",
+            )
+        except:
+            pass
 
 
 async def deactivate_bot(query, context):
-    """Stop a bot"""
+    """Stop a bot - calls API to deactivate"""
     bot_id = query.data.replace("deactivate_bot_", "")
     user = query.from_user
 
     try:
+        # Show loading state by editing the message
+        await query.message.edit_text(
+            "⏳ <b>Stopping your bot...</b>\n\nPlease wait a moment.",
+            parse_mode="HTML",
+        )
+        
+        # Call API to deactivate the bot
         result = api_client.deactivate_bot(bot_id)
         if result and not result.get("error"):
-            await query.message.reply_text(
-                f"✅ Bot stopped successfully!\n\nYour bot is no longer trading. You can start it again anytime.",
+            await query.message.edit_text(
+                f"<b>Bot Stopped Successfully!</b>\n\n"
+                f"Your bot is no longer trading.\n\n"
+                f"You can start it again anytime.",
+                reply_markup=InlineKeyboardMarkup([
+                    [InlineKeyboardButton("🏠 Main Menu", callback_data="start_over")]
+                ]),
                 parse_mode="HTML",
             )
-            # Refresh bots dashboard
-            await show_bots_dashboard_impl(user, query.message)
         else:
-            await query.message.reply_text(
-                "❌ Failed to stop bot. Please try again.",
+            await query.message.edit_text(
+                "❌ <b>Failed to Stop Bot</b>\n\n"
+                "Please try again.",
                 reply_markup=InlineKeyboardMarkup([
-                    [InlineKeyboardButton("🤖 My Bots", callback_data="start_bots")],
                     [InlineKeyboardButton("🏠 Main Menu", callback_data="start_over")]
                 ]),
                 parse_mode="HTML",
             )
     except Exception as e:
         logger.error(f"Error stopping bot: {e}", exc_info=True)
-        await query.message.reply_text(
-            "❌ An error occurred. Please try again later.",
-            reply_markup=InlineKeyboardMarkup([
-                [InlineKeyboardButton("🏠 Main Menu", callback_data="start_over")]
-            ]),
-            parse_mode="HTML",
-        )
+        try:
+            await query.message.edit_text(
+                "❌ An error occurred. Please try again later.",
+                reply_markup=InlineKeyboardMarkup([
+                    [InlineKeyboardButton("🏠 Main Menu", callback_data="start_over")]
+                ]),
+                parse_mode="HTML",
+            )
+        except:
+            pass
 
 
 async def delete_bot(query, context):
@@ -309,32 +389,44 @@ async def delete_bot(query, context):
     user = query.from_user
 
     try:
+        # Show loading state by editing the message
+        await query.message.edit_text(
+            "⏳ <b>Removing your bot...</b>\n\nPlease wait a moment.",
+            parse_mode="HTML",
+        )
+        
         result = api_client.delete_bot(bot_id)
         if result and not result.get("error"):
-            await query.message.reply_text(
-                f"✅ Bot removed successfully!\n\nThe bot has been deleted and the wallet is now available for a new bot.",
+            await query.message.edit_text(
+                f"<b>Bot Removed Successfully!</b>\n\n"
+                f"The bot has been deleted and the wallet is now available for a new bot.",
+                reply_markup=InlineKeyboardMarkup([
+                    [InlineKeyboardButton("Start Trading", callback_data="start_create_bot")],
+                    [InlineKeyboardButton("🏠 Main Menu", callback_data="start_over")]
+                ]),
                 parse_mode="HTML",
             )
-            # Refresh bots dashboard
-            await show_bots_dashboard_impl(user, query.message)
         else:
-            await query.message.reply_text(
-                "❌ Failed to remove bot. Please try again.",
+            await query.message.edit_text(
+                "❌ <b>Failed to Remove Bot</b>\n\n"
+                "Please try again.",
                 reply_markup=InlineKeyboardMarkup([
-                    [InlineKeyboardButton("🤖 My Bots", callback_data="start_bots")],
                     [InlineKeyboardButton("🏠 Main Menu", callback_data="start_over")]
                 ]),
                 parse_mode="HTML",
             )
     except Exception as e:
         logger.error(f"Error deleting bot: {e}", exc_info=True)
-        await query.message.reply_text(
-            "❌ An error occurred. Please try again later.",
-            reply_markup=InlineKeyboardMarkup([
-                [InlineKeyboardButton("🏠 Main Menu", callback_data="start_over")]
-            ]),
-            parse_mode="HTML",
-        )
+        try:
+            await query.message.edit_text(
+                "❌ An error occurred. Please try again later.",
+                reply_markup=InlineKeyboardMarkup([
+                    [InlineKeyboardButton("🏠 Main Menu", callback_data="start_over")]
+                ]),
+                parse_mode="HTML",
+            )
+        except:
+            pass
 
 
 async def initialize_bot_from_bots_list(query, context):
@@ -346,7 +438,7 @@ async def initialize_bot_from_bots_list(query, context):
         # Get bot details
         bot_data = api_client.get_bot_by_id(bot_id)
         if not bot_data or bot_data.get("error"):
-            await query.message.reply_text(
+            await query.message.edit_text(
                 "❌ Unable to retrieve bot information. Please try again.",
                 reply_markup=InlineKeyboardMarkup([
                     [InlineKeyboardButton("🤖 My Bots", callback_data="start_bots")],
@@ -358,7 +450,7 @@ async def initialize_bot_from_bots_list(query, context):
 
         wallet_id = bot_data.get("wallet_id")
         if not wallet_id:
-            await query.message.reply_text(
+            await query.message.edit_text(
                 "❌ Bot is not assigned to a wallet.",
                 reply_markup=InlineKeyboardMarkup([
                     [InlineKeyboardButton("🤖 My Bots", callback_data="start_bots")],
@@ -371,7 +463,7 @@ async def initialize_bot_from_bots_list(query, context):
         # Get user info to fetch keys
         user_data = api_client.get_user(user.id)
         if not user_data or user_data.get("error"):
-            await query.message.reply_text(
+            await query.message.edit_text(
                 "❌ Unable to retrieve user information.",
                 reply_markup=InlineKeyboardMarkup([
                     [InlineKeyboardButton("🏠 Main Menu", callback_data="start_over")]
@@ -385,7 +477,7 @@ async def initialize_bot_from_bots_list(query, context):
         # Get wallet keys
         keys_response = api_client.get_user_keys(user_uuid)
         if not keys_response or keys_response.get("error"):
-            await query.message.reply_text(
+            await query.message.edit_text(
                 "❌ Unable to retrieve wallet keys.",
                 reply_markup=InlineKeyboardMarkup([
                     [InlineKeyboardButton("🏠 Main Menu", callback_data="start_over")]
@@ -403,10 +495,10 @@ async def initialize_bot_from_bots_list(query, context):
                 break
 
         if not wallet:
-            await query.message.reply_text(
+            await query.message.edit_text(
                 "❌ Wallet not found.",
                 reply_markup=InlineKeyboardMarkup([
-                    [InlineKeyboardButton("💼 My Wallets", callback_data="start_wallets")],
+                    [InlineKeyboardButton("🤖 My Bots", callback_data="start_bots")],
                     [InlineKeyboardButton("🏠 Main Menu", callback_data="start_over")]
                 ]),
                 parse_mode="HTML",
@@ -415,10 +507,10 @@ async def initialize_bot_from_bots_list(query, context):
 
         private_key = wallet.get("private_key")
         if not private_key:
-            await query.message.reply_text(
+            await query.message.edit_text(
                 "❌ Private key not available.",
                 reply_markup=InlineKeyboardMarkup([
-                    [InlineKeyboardButton("💼 My Wallets", callback_data="start_wallets")],
+                    [InlineKeyboardButton("🤖 My Bots", callback_data="start_bots")],
                     [InlineKeyboardButton("🏠 Main Menu", callback_data="start_over")]
                 ]),
                 parse_mode="HTML",
@@ -426,7 +518,7 @@ async def initialize_bot_from_bots_list(query, context):
             return
 
         # Send loading message
-        loading_msg = await query.message.reply_text(
+        loading_msg = await query.message.edit_text(
             "⏳ <b>Initializing bot...</b>\n\nPlease wait, this may take a moment.",
             parse_mode="HTML",
         )
@@ -448,14 +540,12 @@ async def initialize_bot_from_bots_list(query, context):
                     f"• Gas Fees: ~${gas_estimate} USDC\n"
                     f"• <b>Total Needed: ${total_needed:.2f} USDC</b>\n"
                     f"• Network: <b>Arbitrum</b>\n"
-                    f"• View wallet address in /wallets"
                 )
             except (ValueError, TypeError):
                 funding_text = (
                     f"⚠️ <b>Funding Required:</b>\n"
                     f"• Position Size: ${position_size} USDC + gas fees\n"
                     f"• Network: <b>Arbitrum</b>\n"
-                    f"• View wallet address in /wallets"
                 )
             
             await loading_msg.edit_text(
@@ -471,7 +561,6 @@ async def initialize_bot_from_bots_list(query, context):
                         )
                     ],
                     [
-                        InlineKeyboardButton("💼 My Wallets", callback_data="start_wallets"),
                         InlineKeyboardButton("🤖 My Bots", callback_data="start_bots"),
                     ],
                     [
@@ -511,7 +600,7 @@ async def create_bot_for_specific_wallet(query, context, wallet_id):
         # Get user info
         user_data = api_client.get_user(user.id)
         if not user_data or user_data.get("error"):
-            await query.message.reply_text(
+            await query.message.edit_text(
                 "❌ Unable to retrieve user information. Please try again later.",
                 reply_markup=InlineKeyboardMarkup([
                     [InlineKeyboardButton("🏠 Main Menu", callback_data="start_over")]
@@ -531,12 +620,11 @@ async def create_bot_for_specific_wallet(query, context, wallet_id):
                     wallet_bots.append(bot)
 
         if wallet_bots:
-            await query.message.reply_text(
+            await query.message.edit_text(
                 f"❌ This wallet already has a bot assigned.\n\n"
                 f"Each wallet can only have one bot. Please use /bots to manage your existing bot.",
                 reply_markup=InlineKeyboardMarkup([
                     [InlineKeyboardButton("🤖 My Bots", callback_data="start_bots")],
-                    [InlineKeyboardButton("💼 My Wallets", callback_data="start_wallets")],
                     [InlineKeyboardButton("🏠 Main Menu", callback_data="start_over")]
                 ]),
                 parse_mode="HTML",
@@ -549,36 +637,39 @@ async def create_bot_for_specific_wallet(query, context, wallet_id):
         # Prompt for exchange selection
         keyboard = [
             [
-                InlineKeyboardButton("GMX", callback_data="new_bot_exchange_gmx"),
-                InlineKeyboardButton("Hyperliquid", callback_data="new_bot_exchange_hyperliquid"),
+                InlineKeyboardButton("🔷 GMX", callback_data="new_bot_exchange_gmx"),
+                InlineKeyboardButton("⚡ Hyperliquid", callback_data="new_bot_exchange_hyperliquid"),
             ],
             [
-                InlineKeyboardButton("🏠 Main Menu", callback_data="start_over"),
+                InlineKeyboardButton("❌ Cancel", callback_data="start_over"),
             ],
         ]
         
-        await query.message.reply_text(
+        await query.message.edit_text(
             f"🤖 <b>Create Trading Bot</b>\n\n"
-            f"Select the exchange for your bot:\n\n"
-            f"<b>GMX:</b> Decentralized perpetual exchange\n"
-            f"<b>Hyperliquid:</b> High-performance perpetual DEX",
+            f"<b>Step 1 of 2: Select Exchange</b>\n\n"
+            f"🔷 <b>GMX:</b> Decentralized perpetual exchange on Arbitrum\n"
+            f"⚡ <b>Hyperliquid:</b> High-performance perpetual DEX\n\n",
             reply_markup=InlineKeyboardMarkup(keyboard),
             parse_mode="HTML",
         )
 
     except Exception as e:
         logger.error(f"Error creating bot for wallet: {e}", exc_info=True)
-        await query.message.reply_text(
-            "❌ An error occurred. Please try again later.",
-            reply_markup=InlineKeyboardMarkup([
-                [InlineKeyboardButton("🏠 Main Menu", callback_data="start_over")]
-            ]),
-            parse_mode="HTML",
-        )
+        try:
+            await query.message.edit_text(
+                "❌ An error occurred. Please try again later.",
+                reply_markup=InlineKeyboardMarkup([
+                    [InlineKeyboardButton("🏠 Main Menu", callback_data="start_over")]
+                ]),
+                parse_mode="HTML",
+            )
+        except:
+            pass
 
 
 async def create_bot_from_callback(query, context):
-    """Handle bot creation from callback button"""
+    """Handle bot creation from callback button - automatically assigns first available wallet"""
     user = query.from_user
     logger.info(f"create_bot_from_callback called for user {user.id}")
 
@@ -587,7 +678,7 @@ async def create_bot_from_callback(query, context):
     logger.info(f"User data response: {user_data}")
 
     if not user_data or user_data.get("error"):
-        await query.message.reply_text(
+        await query.message.edit_text(
             f"❌ {user.first_name}, failed to retrieve your information.",
             reply_markup=InlineKeyboardMarkup([
                 [InlineKeyboardButton("🏠 Main Menu", callback_data="start_over")]
@@ -612,27 +703,74 @@ async def create_bot_from_callback(query, context):
 
     if not wallets:
         logger.info("No wallets found, sending error message")
-        await query.message.reply_text(
-            f"❌ {user.first_name}, you need a wallet first.\n\n"
-            f"Use /create_wallet to create your wallet, then come back to create a bot.",
+        await query.message.edit_text(
+            f"❌ {user.first_name}, you don't have any wallets yet.\n\n"
+            f"This should not happen. Please contact support.",
             reply_markup=InlineKeyboardMarkup([
-                [InlineKeyboardButton("➕ Create Wallet", callback_data="create_wallet")],
                 [InlineKeyboardButton("🏠 Main Menu", callback_data="start_over")]
             ]),
             parse_mode="HTML",
         )
         return
 
-    # Handle wallet selection for bot creation
-    logger.info(f"Found {len(wallets)} wallets")
-    if len(wallets) == 1:
-        # Only one wallet, use it directly
-        wallet_id = wallets[0].get("wallet_id")
-        logger.info(f"Single wallet found, using wallet_id: {wallet_id}")
-        await create_bot_for_specific_wallet(query, context, wallet_id)
-    else:
-        # Multiple wallets, show selection
-        logger.info("Multiple wallets found, showing selection")
-        from handlers.callbacks import show_wallet_selection_for_bot_callback
-        await show_wallet_selection_for_bot_callback(query, context)
+    # Get user's bots to check limit and find available wallets
+    bots_response = api_client.get_user_bots(user_uuid)
+    assigned_wallet_ids = []
+    bot_count = 0
+    
+    if bots_response and isinstance(bots_response, list):
+        bot_count = len(bots_response)
+        assigned_wallet_ids = [str(bot.get("wallet_id")) for bot in bots_response]
+    
+    logger.info(f"User has {bot_count} bots, Assigned wallet IDs: {assigned_wallet_ids}")
+    
+    # Check if user already has 2 bots (maximum limit)
+    if bot_count >= 2:
+        logger.info("User already has 2 bots (maximum limit)")
+        await query.message.edit_text(
+            f"🤖 <b>You're at Your Bot Limit!</b>\n\n"
+            f"Hey {user.first_name}, you've reached the maximum of <b>2 active bots</b> per account.\n\n"
+            f"<b>💡 Want to create a new bot?</b>\n"
+            f"You'll need to delete one of your existing bots first. Don't worry - you can always create a new one!\n\n"
+            f"<b>What you can do:</b>\n"
+            f"• View and manage your current bots\n"
+            f"• Delete an existing bot to make room\n"
+            f"• Monitor your bot performance on the dashboard\n\n"
+            f"Tap <b>\"Manage Bots\"</b> below to see your active bots.",
+            reply_markup=InlineKeyboardMarkup([
+                [InlineKeyboardButton("🤖 Manage My Bots", callback_data="start_bots")],
+                [InlineKeyboardButton("🏠 Main Menu", callback_data="start_over")]
+            ]),
+            parse_mode="HTML",
+        )
+        return
+    
+    # Find first available wallet (one without a bot)
+    available_wallet = None
+    for wallet in wallets:
+        wallet_id = str(wallet.get("wallet_id"))
+        if wallet_id not in assigned_wallet_ids:
+            available_wallet = wallet
+            break
+    
+    if not available_wallet:
+        logger.info("No available wallets (all have bots)")
+        await query.message.edit_text(
+            f"❌ {user.first_name}, all your wallets already have bots assigned.\n\n"
+            f"This should not happen. Please contact support.",
+            reply_markup=InlineKeyboardMarkup([
+                [InlineKeyboardButton("🤖 Manage Bots", callback_data="start_bots")],
+                [InlineKeyboardButton("🏠 Main Menu", callback_data="start_over")]
+            ]),
+            parse_mode="HTML",
+        )
+        return
+    
+    # Automatically use the first available wallet
+    wallet_id = available_wallet.get("wallet_id")
+    wallet_name = available_wallet.get("name", "Wallet")
+    logger.info(f"Using first available wallet: {wallet_id} ({wallet_name})")
+    
+    # Go directly to exchange selection
+    await create_bot_for_specific_wallet(query, context, wallet_id)
 

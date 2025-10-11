@@ -36,50 +36,79 @@ async def start(update: Update, context: ContextTypes.DEFAULT_TYPE) -> None:
 
         await update.message.reply_text(
             f"👋 <b>Welcome to Xtreamly!</b>\n\n"
-            f"Hello {user.first_name}! I'm your trading bot assistant.\n\n"
-            f"<b>Before we begin, please review and accept our Terms and Conditions.</b>\n\n"
-            f"📋 <b>Terms & Conditions:</b>\n"
+            f"Hello {user.first_name}! We're excited to have you here.\n\n"
+            f"<b>🚀 What is Xtreamly?</b>\n"
+            f"Xtreamly is a cutting-edge platform that empowers traders with automated trading bots. "
+            f"We provide intelligent trading solutions powered by advanced algorithms to help you navigate "
+            f"the crypto markets 24/7.\n\n"
+            f"<b>🤖 Meet xTrader:</b>\n"
+            f"Your automated trading companion that executes smart trading strategies on decentralized exchanges. "
+            f"xTrader operates independently, monitors markets continuously, and manages positions based on proven "
+            f"trading logic—all while you focus on what matters.\n\n"
+            f"<b>✨ What You Get:</b>\n"
+            f"• Create up to <b>2 trading bots</b> per account\n"
+            f"• Trade ETH perpetuals on GMX and HyperLiquid\n"
+            f"• Automated position management with customizable leverage\n"
+            f"• Real-time dashboard for monitoring performance\n"
+            f"• Secure wallet management and private key access\n\n"
+            f"<b>📋 Terms & Conditions:</b>\n"
             f"• By using this bot, you agree to our trading policies\n"
-            f"• You are responsible for your trading decisions\n"
-            f"• We provide tools, not financial advice\n"
-            f"• Risk management is your responsibility\n\n"
-            f"<b>Ready to get started?</b>",
+            f"• You are responsible for your trading decisions and risk management\n"
+            f"• We provide automated trading tools, not financial advice\n"
+            f"• You must be 18+ and comply with local regulations\n"
+            f"• Trading involves risk; never invest more than you can afford to lose\n\n"
+            f"<b>Ready to start your automated trading journey?</b>\n"
+            f"Please review and accept our Terms and Conditions to continue.",
             reply_markup=reply_markup,
             parse_mode="HTML",
         )
     else:
-        # Existing user - show main menu
+        # Existing user - show main menu with both buttons always visible
+        user_id = user_data.get("user_id")
+        
+        # Check if user has any bots
+        has_bots = False
+        if user_id:
+            bots_response = api_client.get_user_bots(user_id)
+            if bots_response and isinstance(bots_response, list) and len(bots_response) > 0:
+                has_bots = True
+        
+        # Build keyboard based on whether user has bots
         keyboard = [
             [
-                InlineKeyboardButton("💼 My Wallets", callback_data="start_wallets"),
-                InlineKeyboardButton("🤖 My Bots", callback_data="start_bots"),
-            ],
-            [
-                InlineKeyboardButton(
-                    "➕ Create Wallet", callback_data="start_create_wallet"
-                ),
                 InlineKeyboardButton("➕ Create Bot", callback_data="start_create_bot"),
             ],
-            [
-                InlineKeyboardButton(
-                    "👤 Account Settings", callback_data="start_manage_account"
-                ),
-            ],
         ]
+        
+        if has_bots:
+            keyboard.append([
+                InlineKeyboardButton("🤖 Manage My Bots", callback_data="start_bots"),
+            ])
+        
+        keyboard.append([
+            InlineKeyboardButton("⚙️ Settings", callback_data="show_other_commands"),
+            # InlineKeyboardButton("🆘 Support", callback_data="show_support"),
+        ])
+        
         reply_markup = InlineKeyboardMarkup(keyboard)
 
-        welcome_message = f"""👋 Welcome back, {user.first_name}!
+        welcome_message = f"""👋 <b>Welcome back, {user.first_name}!</b>
 
+<b>🤖 Your xTrader Dashboard</b>
 
-<b>By using this bot, you have accepted our Terms and Conditions.</b>
+<b>What is xTrader?</b>
+xTrader is your automated trading companion powered by Xtreamly. It executes smart trading strategies on decentralized exchanges 24/7, managing positions and monitoring markets while you focus on what matters.
 
-<b>Quick Actions:</b>
-• View your wallets and bots
-• Create new wallets and trading bots
-• Manage your account
+<b>✨ What You Can Do:</b>
+• Create up to <b>2 automated trading bots</b>
+• Trade ETH perpetuals on GMX and HyperLiquid
+• Customize leverage (1x-20x) for your strategy
+• Monitor real-time performance via dashboard
+• Manage secure wallets and private keys
 
-<b>Main Commands:</b>
-• /help - See all available commands"""
+<b>🚀 Ready to trade?</b>
+Create new bots or manage your existing ones below.
+"""
 
         await update.message.reply_text(
             welcome_message, reply_markup=reply_markup, parse_mode="HTML"
@@ -109,7 +138,10 @@ async def dashboard_command(update: Update, context: ContextTypes.DEFAULT_TYPE) 
     wallets_response = api_client.get_user_wallets(user_id)
     if not wallets_response or wallets_response.get("error") or not wallets_response.get("wallets"):
         await update.message.reply_text(
-            f"❌ {user.first_name}, you don't have any wallets yet. Use /create_wallet to create one."
+            f"❌ {user.first_name}, you don't have any wallets yet.\n\n"
+            f"<b>Note:</b> All users should have 2 wallets automatically created.\n"
+            f"Please contact support if you see this message.",
+            parse_mode="HTML"
         )
         return
     
@@ -159,42 +191,37 @@ async def dashboard_command(update: Update, context: ContextTypes.DEFAULT_TYPE) 
 
 async def help_command(update: Update, context: ContextTypes.DEFAULT_TYPE) -> None:
     """Send a message when the command /help is issued."""
-    help_text = """<b>Xtreamly Bot Commands:</b>
+    help_text = """<b>🤖 xTrader Help</b>
 
-<b>Account Management:</b>
-• /start - Initialize or return to main menu
-• /profile - View your profile information
+<b>Available Commands:</b>
 
-<b>Wallet Management:</b>
-• /wallets - View all your wallets
-• /create_wallet - Create a new wallet
-• /delete_wallet - Delete a wallet
-
-<b>Bot Management:</b>
-• /bots - View all your trading bots
-• /create_bot - Create a new trading bot
-• /delete_bot - Delete a bot
-
-<b>Utilities:</b>
-• /status - Check bot and API status
+• /start - Return to main menu
 • /help - Show this help message
-• /cancel - Cancel current operation
 
-<b>Support:</b>
-For technical support, please contact our team.
+<b>💡 Quick Actions:</b>
+Use the buttons below or main menu to:
+• Create and manage trading bots
+• View your wallets and private keys
+• Check your account settings
+• Monitor bot status and performance
 
-<b>⚠️ Important:</b>
-• Never share your private keys
+<b>⚠️ Important Reminders:</b>
+• Never share your private keys with anyone
+• Use <b>Arbitrum network</b> for funding wallets
+• Each account can have up to <b>2 active bots</b>
 • Always verify transactions before confirming
-• This bot is for educational purposes only"""
+
+<b>Need Help?</b>
+For technical support, please contact our team."""
 
     keyboard = [
         [
             InlineKeyboardButton("🏠 Main Menu", callback_data="start_over"),
-            InlineKeyboardButton("💼 My Wallets", callback_data="start_wallets"),
         ],
         [
             InlineKeyboardButton("🤖 My Bots", callback_data="start_bots"),
+        ],
+        [
             InlineKeyboardButton(
                 "👤 Account Settings", callback_data="start_manage_account"
             ),
@@ -249,105 +276,10 @@ async def wallets_command(update: Update, context: ContextTypes.DEFAULT_TYPE) ->
     from handlers.wallet_handlers import show_wallets_dashboard_impl
     
     user = update.effective_user
-    await show_wallets_dashboard_impl(user, update.message)
+    await show_wallets_dashboard_impl(user, update.message, is_from_callback=False)
 
 
-async def create_wallet_command(
-    update: Update, context: ContextTypes.DEFAULT_TYPE
-) -> None:
-    """Create a new wallet for the user - delegates to shared function."""
-    from handlers.callbacks import create_wallet_impl
-    
-    user = update.effective_user
-    await create_wallet_impl(user, update.message, is_from_command=True)
-
-
-async def delete_wallet_command(
-    update: Update, context: ContextTypes.DEFAULT_TYPE
-) -> None:
-    """List wallets for deletion."""
-    user = update.effective_user
-
-    # Get user data
-    user_data = api_client.get_user(user.id)
-    if not user_data or user_data.get("error"):
-        await update.message.reply_text(
-            f"❌ {user.first_name}, you need to register first. Use /start to begin."
-        )
-        return
-
-    user_id = user_data.get("user_id")
-    wallets_response = api_client.get_user_wallets(user_id) if user_id else None
-
-    if not wallets_response or wallets_response.get("error"):
-        await update.message.reply_text(
-            f"❌ {user.first_name}, unable to retrieve your wallets.\n\n"
-            "Please try again later."
-        )
-        return
-
-    wallets = wallets_response.get("wallets", [])
-    if not wallets:
-        keyboard = [
-            [
-                InlineKeyboardButton("🏠 Main Menu", callback_data="start_over"),
-                InlineKeyboardButton("💼 My Wallets", callback_data="start_wallets"),
-            ],
-        ]
-        reply_markup = InlineKeyboardMarkup(keyboard)
-
-        await update.message.reply_text(
-            f"💼 <b>Delete Wallet</b>\n\n"
-            f"{user.first_name}, you don't have any wallets to delete.",
-            reply_markup=reply_markup,
-            parse_mode="HTML",
-        )
-        return
-
-    # Create wallet deletion keyboard
-    keyboard = []
-    wallet_mapping = {}
-
-    for i, wallet in enumerate(wallets):
-        wallet_id = wallet.get("wallet_id")
-        wallet_name = wallet.get("name", f"Wallet {i + 1}")
-
-        # Show only first 8 chars of wallet_id for display
-        display_id = (
-            f"{str(wallet_id)[:8]}..." if len(str(wallet_id)) > 8 else str(wallet_id)
-        )
-
-        # Create mapping for callback handling
-        callback_data = f"del_w_{i}"
-        wallet_mapping[callback_data] = wallet_id
-
-        keyboard.append(
-            [
-                InlineKeyboardButton(
-                    f"🗑️ {wallet_name} ({display_id})",
-                    callback_data=callback_data,
-                )
-            ]
-        )
-
-    # Store mapping in context
-    context.user_data["wallet_mapping"] = wallet_mapping
-
-    keyboard.append(
-        [
-            InlineKeyboardButton("🏠 Main Menu", callback_data="start_over"),
-            InlineKeyboardButton("❌ Cancel", callback_data="delete_wallet_cancel"),
-        ]
-    )
-    reply_markup = InlineKeyboardMarkup(keyboard)
-
-    await update.message.reply_text(
-        f"🗑️ <b>Delete Wallet</b>\n\n"
-        f"{user.first_name}, select a wallet to delete:\n\n"
-        f"<b>⚠️ Warning:</b> This action cannot be undone!",
-        reply_markup=reply_markup,
-        parse_mode="HTML",
-    )
+# Wallet creation and deletion commands removed - wallets are auto-created on signup
 
 
 async def create_bot_command(
@@ -372,10 +304,11 @@ async def create_bot_command(
     if not wallets_response or (
         isinstance(wallets_response, dict) and wallets_response.get("error")
     ):
-        # Create wallet first if user doesn't have one
         await update.message.reply_text(
-            f"❌ {user.first_name}, you need a wallet first.\n\n"
-            f"Use /create_wallet to create your wallet, then come back to create a bot."
+            f"❌ {user.first_name}, unable to retrieve your wallets.\n\n"
+            f"<b>Note:</b> All users should have 2 wallets automatically created.\n"
+            f"Please contact support if you see this message.",
+            parse_mode="HTML"
         )
         return
 
@@ -386,8 +319,10 @@ async def create_bot_command(
     )
     if not wallets:
         await update.message.reply_text(
-            f"❌ {user.first_name}, you need a wallet first.\n\n"
-            f"Use /create_wallet to create your wallet, then come back to create a bot."
+            f"❌ {user.first_name}, no wallets found.\n\n"
+            f"<b>Note:</b> All users should have 2 wallets automatically created.\n"
+            f"Please contact support if you see this message.",
+            parse_mode="HTML"
         )
         return
 
@@ -403,8 +338,10 @@ async def create_bot_command(
     else:
         # No wallets found
         await update.message.reply_text(
-            f"❌ {user.first_name}, you need a wallet first.\n\n"
-            f"Use /create_wallet to create your wallet, then come back to create a bot."
+            f"❌ {user.first_name}, no wallets found.\n\n"
+            f"<b>Note:</b> All users should have 2 wallets automatically created.\n"
+            f"Please contact support if you see this message.",
+            parse_mode="HTML"
         )
         return
 
@@ -579,7 +516,7 @@ async def bots_command(update: Update, context: ContextTypes.DEFAULT_TYPE) -> No
     from handlers.bot_handlers import show_bots_dashboard_impl
     
     user = update.effective_user
-    await show_bots_dashboard_impl(user, update.message)
+    await show_bots_dashboard_impl(user, update.message, is_from_callback=False)
 
 
 async def delete_bot_command(
@@ -665,9 +602,6 @@ async def delete_command(update: Update, context: ContextTypes.DEFAULT_TYPE) -> 
 
     keyboard = [
         [
-            InlineKeyboardButton(
-                "💼 Delete Wallet", callback_data="start_delete_wallet"
-            ),
             InlineKeyboardButton("🤖 Delete Bot", callback_data="start_delete_bot"),
         ],
         [
@@ -701,10 +635,9 @@ async def cancel_command(update: Update, context: ContextTypes.DEFAULT_TYPE) -> 
     keyboard = [
         [
             InlineKeyboardButton("🏠 Main Menu", callback_data="start_over"),
-            InlineKeyboardButton("💼 My Wallets", callback_data="start_wallets"),
+            InlineKeyboardButton("🤖 My Bots", callback_data="start_bots"),
         ],
         [
-            InlineKeyboardButton("🤖 My Bots", callback_data="start_bots"),
             InlineKeyboardButton(
                 "👤 Account Settings", callback_data="start_manage_account"
             ),
