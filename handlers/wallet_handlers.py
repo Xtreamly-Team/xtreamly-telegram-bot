@@ -245,8 +245,22 @@ async def show_private_key(query, context, wallet_id):
             )
             return
         
-        # Always go back to bot list (UUIDs are too long for callback_data)
-        back_button = InlineKeyboardButton("🤖 Back to Bots", callback_data="start_bots")
+        # Check if this wallet has a bot assigned
+        bots_response = api_client.get_user_bots(user_uuid)
+        bot_id = None
+        if bots_response and isinstance(bots_response, list):
+            for bot in bots_response:
+                if str(bot.get("wallet_id")) == str(wallet_id):
+                    bot_id = bot.get("bot_id")
+                    break
+        
+        # Store bot_id in context and create appropriate back button
+        if bot_id:
+            # Store bot_id in context for back navigation (avoiding UUID in callback_data)
+            context.user_data["current_bot_id"] = str(bot_id)
+            back_button = InlineKeyboardButton("◀️ Back to Bot", callback_data="back_to_current_bot")
+        else:
+            back_button = InlineKeyboardButton("🤖 Back to Bots", callback_data="start_bots")
         
         # Send private key with security warning
         await query.message.edit_text(

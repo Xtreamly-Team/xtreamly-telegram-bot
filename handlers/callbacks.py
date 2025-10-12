@@ -13,6 +13,7 @@ from services.api_client import api_client
 from handlers.wallet_handlers import show_wallets_dashboard, show_private_key, show_single_wallet_info
 from handlers.bot_handlers import (
     show_bots_dashboard,
+    view_bot_detail,
     start_automated_trading,
     activate_bot,
     deactivate_bot,
@@ -158,12 +159,9 @@ async def consent_callback(update: Update, context: ContextTypes.DEFAULT_TYPE) -
         if response == "agree":
             # Show loading message
             await query.message.edit_text(
-                "⏳ <b>Setting up your account...</b>\n\n"
-                "Please wait while we:\n"
-                "• Create your account\n"
-                "• Generate 2 secure wallets\n"
-                "• Set up your trading environment\n\n"
-                "This may take a few moments...",
+                "⏳ <b>Creating your account...</b>\n\n"
+                "Setting up your wallets and trading environment.\n"
+                "This may take a moment...",
                 parse_mode="HTML",
             )
             
@@ -235,6 +233,14 @@ async def bot_callback(update: Update, context: ContextTypes.DEFAULT_TYPE) -> No
         # Extract wallet_id and show specific wallet info
         wallet_id = query.data.replace("view_wallet_info_", "")
         await show_single_wallet_info(query, context, wallet_id)
+    elif query.data == "back_to_current_bot":
+        # Get bot_id from context and show that bot
+        bot_id = context.user_data.get("current_bot_id")
+        if bot_id:
+            await view_bot_detail(query, context, bot_id)
+        else:
+            # Fallback to bot list if no bot_id in context
+            await show_bots_dashboard(query, context)
     elif query.data == "create_bot_from_callback":
         # Handle bot creation from callback button
         await create_bot_from_callback(query, context)
@@ -384,7 +390,6 @@ async def handle_new_bot_leverage_selection(query, context):
             await query.message.edit_text(
                 f"✅ <b>Bot Created Successfully!</b>\n\n"
                 f"<b>📱 Your Wallet Info:</b>\n"
-                f"💼 Name: <b>{wallet_name}</b>\n"
                 f"📍 Address: <code>{wallet_address}</code>\n\n"
                 f"<b>🤖 Bot Settings:</b>\n"
                 f"🏢 Exchange: <b>{exchange.title()}</b>\n"
