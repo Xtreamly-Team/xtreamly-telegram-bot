@@ -156,6 +156,17 @@ async def consent_callback(update: Update, context: ContextTypes.DEFAULT_TYPE) -
         response = query.data.replace("consent_", "")
 
         if response == "agree":
+            # Show loading message
+            await query.message.edit_text(
+                "⏳ <b>Setting up your account...</b>\n\n"
+                "Please wait while we:\n"
+                "• Create your account\n"
+                "• Generate 2 secure wallets\n"
+                "• Set up your trading environment\n\n"
+                "This may take a few moments...",
+                parse_mode="HTML",
+            )
+            
             # User agreed to terms
             user_data = {
                 "telegram_id": user.id,
@@ -530,33 +541,38 @@ async def register_user_and_show_main_menu(query, context):
 
     keyboard = [
         [
-            InlineKeyboardButton("Start Trading", callback_data="start_create_bot"),
+            InlineKeyboardButton("➕ Create Bot", callback_data="start_create_bot"),
         ],
-        [InlineKeyboardButton("Settings", callback_data="show_other_commands")],
+        [
+            InlineKeyboardButton("⚙️ Settings", callback_data="show_other_commands"),
+            InlineKeyboardButton("🆘 Support", callback_data="show_support"),
+        ],
     ]
     reply_markup = InlineKeyboardMarkup(keyboard)
 
-    welcome_message = f"""✅ Welcome to Xtreamly, {user.first_name}!
+    welcome_message = f"""✅ <b>Welcome to Xtreamly, {user.first_name}!</b>
 
-🎉 Your account has been created successfully!
+🎉 <b>Your account is ready!</b>
 
+<b>What we've set up for you:</b>
+• <b>2 secure wallets</b> created automatically
+• Full control with private key access
+• Ready for MetaMask import
+• Arbitrum network compatible
+
+<b>🤖 Your xTrader Dashboard</b>
 
 <b>What you can do:</b>
+• Create up to <b>2 automated trading bots</b>
+• Trade ETH perpetuals on GMX and HyperLiquid
+• Customize leverage (1x-20x) for your strategy
+• Monitor real-time performance via dashboard
+• Manage secure wallets and private keys
 
-🔑 <b>Full Control of Your Wallets</b>
-• Access your private keys anytime
-• Import wallets to MetaMask or any exchange
-• Withdraw, deposit, or manage funds on your own
-• You have complete ownership and control
+<b>🚀 Ready to start trading?</b>
+Click "Create Bot" below to set up your first xTrader bot!
 
-🤖 <b>Automated Trading Made Easy</b>
-• Create up to 2 trading bots for automatic trading
-• Monitor performance through the dashboard
-
-<b>Ready to start?</b>
-Click "Start Trading" to create your first bot, or explore "Other Commands" to view your wallets and settings.
-
-Type /help to see all available commands"""
+Need help? Click "Support" anytime."""
 
     await query.message.edit_text(
         welcome_message, reply_markup=reply_markup, parse_mode="HTML"
