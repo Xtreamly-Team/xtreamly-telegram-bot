@@ -46,8 +46,8 @@ async def start(update: Update, context: ContextTypes.DEFAULT_TYPE) -> None:
             f"xTrader operates independently, monitors markets continuously, and manages positions based on proven "
             f"trading logic—all while you focus on what matters.\n\n"
             f"<b>✨ What You Get:</b>\n"
-            f"• Create up to <b>2 trading bots</b> per account\n"
-            f"• Trade ETH perpetuals on GMX and HyperLiquid\n"
+            f"• Create <b>1 trading bot</b> per account\n"
+            f"• Trade perpetuals on hyperliquid\n"
             f"• Automated position management with customizable leverage\n"
             f"• Real-time dashboard for monitoring performance\n"
             f"• Secure wallet management and private key access\n\n"
@@ -100,8 +100,8 @@ async def start(update: Update, context: ContextTypes.DEFAULT_TYPE) -> None:
 xTrader is your automated trading companion powered by Xtreamly. It executes smart trading strategies on decentralized exchanges 24/7, managing positions and monitoring markets while you focus on what matters.
 
 <b>✨ What You Can Do:</b>
-• Create up to <b>2 automated trading bots</b>
-• Trade ETH perpetuals on GMX and HyperLiquid
+• Create <b>1 automated trading bot</b>
+• Trade perpetuals on hyperliquid
 • Customize leverage (1x-20x) for your strategy
 • Monitor real-time performance via dashboard
 • Manage secure wallets and private keys
@@ -139,7 +139,7 @@ async def dashboard_command(update: Update, context: ContextTypes.DEFAULT_TYPE) 
     if not wallets_response or wallets_response.get("error") or not wallets_response.get("wallets"):
         await update.message.reply_text(
             f"❌ {user.first_name}, you don't have any wallets yet.\n\n"
-            f"<b>Note:</b> All users should have 2 wallets automatically created.\n"
+            f"<b>Note:</b> All users should have 1 wallet automatically created.\n"
             f"Please contact support if you see this message.",
             parse_mode="HTML"
         )
@@ -208,7 +208,7 @@ Use the buttons below or main menu to:
 <b>⚠️ Important Reminders:</b>
 • Never share your private keys with anyone
 • Use <b>Arbitrum network</b> for funding wallets
-• Each account can have up to <b>2 active bots</b>
+• Each account can have <b>1 active bot</b>
 • Always verify transactions before confirming
 
 <b>Need Help?</b>
@@ -299,14 +299,14 @@ async def create_bot_command(
 
     user_id = user_response["user_id"]
 
-    # Get user's wallets (each user can have up to 2 wallets now)
+    # Get user's wallets (each user can have 1 wallet now)
     wallets_response = api_client.get_user_wallets(user_id)
     if not wallets_response or (
         isinstance(wallets_response, dict) and wallets_response.get("error")
     ):
         await update.message.reply_text(
             f"❌ {user.first_name}, unable to retrieve your wallets.\n\n"
-            f"<b>Note:</b> All users should have 2 wallets automatically created.\n"
+            f"<b>Note:</b> All users should have 1 wallet automatically created.\n"
             f"Please contact support if you see this message.",
             parse_mode="HTML"
         )
@@ -320,7 +320,7 @@ async def create_bot_command(
     if not wallets:
         await update.message.reply_text(
             f"❌ {user.first_name}, no wallets found.\n\n"
-            f"<b>Note:</b> All users should have 2 wallets automatically created.\n"
+            f"<b>Note:</b> All users should have 1 wallet automatically created.\n"
             f"Please contact support if you see this message.",
             parse_mode="HTML"
         )
@@ -339,7 +339,7 @@ async def create_bot_command(
         # No wallets found
         await update.message.reply_text(
             f"❌ {user.first_name}, no wallets found.\n\n"
-            f"<b>Note:</b> All users should have 2 wallets automatically created.\n"
+            f"<b>Note:</b> All users should have 1 wallet automatically created.\n"
             f"Please contact support if you see this message.",
             parse_mode="HTML"
         )
@@ -482,16 +482,26 @@ async def create_bot_command(
         )
         return
 
-    # No bot exists - ask for exchange selection
-    context.user_data["bot_config"] = {}
-    context.user_data["bot_config_step"] = "exchange"
-
+    # Skip exchange selection - default to Hyperliquid
+    wallet_id = wallet.get("wallet_id")
+    context.user_data["selected_wallet_id"] = wallet_id
+    context.user_data["new_bot_exchange"] = "hyperliquid"
+    context.user_data["new_bot_wallet_id"] = wallet_id
+    
     keyboard = [
         [
-            InlineKeyboardButton("🔷 GMX", callback_data="bot_exchange_gmx"),
+            InlineKeyboardButton("1x", callback_data="new_bot_leverage_1"),
+            InlineKeyboardButton("2x", callback_data="new_bot_leverage_2"),
+        ],
+        [
             InlineKeyboardButton(
-                "⚡ HyperLiquid", callback_data="bot_exchange_hyperliquid"
+                "✅ 4x (Recommended)", callback_data="new_bot_leverage_4"
             ),
+        ],
+        [
+            InlineKeyboardButton("5x", callback_data="new_bot_leverage_5"),
+            InlineKeyboardButton("10x", callback_data="new_bot_leverage_10"),
+            InlineKeyboardButton("20x", callback_data="new_bot_leverage_20"),
         ],
         [
             InlineKeyboardButton("❌ Cancel", callback_data="create_bot_cancel"),
@@ -501,11 +511,11 @@ async def create_bot_command(
 
     await update.message.reply_text(
         f"✅ <b>Wallet:</b> {wallet['name']}\n\n"
-        f"🔄 <b>Step 1/2: Choose Exchange</b>\n\n"
-        f"Which exchange would you like to run your ETH bot on?\n\n"
-        f"<b>📋 Bot Configuration:</b>\n"
-        f"• Token: ETH\n"
-        f"• Leverage: Selectable (1x-20x)\n",
+        f"🔄 <b>Select Leverage</b>\n\n"
+        f"📊 Exchange: <b>Hyperliquid</b>\n\n"
+        f"Choose your leverage:\n\n"
+        f"💡 <b>4x is recommended</b> for balanced risk/reward\n"
+        f"⚠️ Higher leverage = Higher risk & reward",
         reply_markup=reply_markup,
         parse_mode="HTML",
     )

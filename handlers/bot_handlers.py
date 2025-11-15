@@ -81,13 +81,13 @@ async def show_bots_dashboard_impl(user, message, is_from_callback=True):
             f"🤖 <b>Your Trading Bots</b>\n\n"
             f"{user.first_name}, you don't have any bots yet.\n\n"
             f"<b>Create your first bot to Start Trading Now!!</b>\n\n"
-            f"ℹ️ <i>You can have up to 2 bots per account</i>",
+            f"ℹ️ <i>You can have 1 bot per account</i>",
             reply_markup=reply_markup
         )
         return
 
-    # Display each bot in a separate message
-    for bot in bots:
+    # Display each bot - edit first message, send new ones for additional bots
+    for idx, bot in enumerate(bots):
         bot_id = bot.get("bot_id")
         wallet_id = bot.get("wallet_id")
         exchange = bot.get("exchange", "Unknown")
@@ -104,13 +104,9 @@ async def show_bots_dashboard_impl(user, message, is_from_callback=True):
             wallet_name = wallet_response.get("name") or "Wallet"
             wallet_address = wallet_response.get("public_key", "N/A")
 
-        # Create dashboard URL based on exchange
-        if exchange.lower() == "gmx":
-            dashboard_url = f"https://app.gmx.io/#/accounts/{wallet_address}?network=arbitrum&v=2"
-            coinglass_url = f"https://www.coinglass.com/hyperliquid/{wallet_address}"
-        else:  # hyperliquid
-            dashboard_url = "https://app.hyperliquid.xyz/"
-            coinglass_url = f"https://www.coinglass.com/hyperliquid/{wallet_address}"
+        # Create dashboard URL for Hyperliquid
+        dashboard_url = "https://app.hyperliquid.xyz/"
+        coinglass_url = f"https://www.coinglass.com/hyperliquid/{wallet_address}"
 
         # Create Arbiscan link
         arbiscan_url = f"https://arbiscan.io/address/{wallet_address}"
@@ -192,8 +188,11 @@ Fund your wallet with <b>$100 USDC</b> + <b>ETH for gas</b> on <b>Arbitrum netwo
             ]
 
         reply_markup = InlineKeyboardMarkup(keyboard)
-        # For bot list, always send new messages (not edit) for each bot
-        await message.reply_text(bot_info, reply_markup=reply_markup, parse_mode="HTML")
+        # Edit the first message, send new ones for additional bots
+        if idx == 0 and is_from_callback:
+            await message.edit_text(bot_info, reply_markup=reply_markup, parse_mode="HTML")
+        else:
+            await message.reply_text(bot_info, reply_markup=reply_markup, parse_mode="HTML")
 
 
 async def show_bots_dashboard(query, context):
@@ -259,13 +258,9 @@ async def view_bot_detail(query, context, bot_id):
         wallet_name = wallet_response.get("name") or "Wallet"
         wallet_address = wallet_response.get("public_key", "N/A")
     
-    # Create dashboard URLs based on exchange
-    if exchange.lower() == "gmx":
-        dashboard_url = f"https://app.gmx.io/#/accounts/{wallet_address}?network=arbitrum&v=2"
-        coinglass_url = f"https://www.coinglass.com/gmx/{wallet_address}"
-    else:  # hyperliquid
-        dashboard_url = "https://app.hyperliquid.xyz/"
-        coinglass_url = f"https://www.coinglass.com/hyperliquid/{wallet_address}"
+    # Create dashboard URLs for Hyperliquid
+    dashboard_url = "https://app.hyperliquid.xyz/"
+    coinglass_url = f"https://www.coinglass.com/hyperliquid/{wallet_address}"
     
     # Create Arbiscan link
     arbiscan_url = f"https://arbiscan.io/address/{wallet_address}"
@@ -729,7 +724,7 @@ async def initialize_bot_from_bots_list(query, context):
                 f"✅ <b>Bot Initialized Successfully!</b>\n\n"
                 f"Your bot is now ready to trade.\n\n"
                 f"{funding_text}\n\n"
-                f"ℹ️ You can have up to <b>2 wallets and 2 bots</b> per account.",
+                f"ℹ️ You can have <b>1 wallet and 1 bot</b> per account.",
                 reply_markup=InlineKeyboardMarkup([
                     [
                         InlineKeyboardButton(
@@ -809,12 +804,24 @@ async def create_bot_for_specific_wallet(query, context, wallet_id):
 
         # Store wallet_id for later use
         context.user_data["selected_wallet_id"] = wallet_id
+        context.user_data["new_bot_exchange"] = "hyperliquid"
+        context.user_data["new_bot_wallet_id"] = wallet_id
         
-        # Prompt for exchange selection
+        # Skip exchange selection - go directly to leverage selection
         keyboard = [
             [
-                InlineKeyboardButton("🔷 GMX", callback_data="new_bot_exchange_gmx"),
-                InlineKeyboardButton("⚡ Hyperliquid", callback_data="new_bot_exchange_hyperliquid"),
+                InlineKeyboardButton("1x", callback_data="new_bot_leverage_1"),
+                InlineKeyboardButton("2x", callback_data="new_bot_leverage_2"),
+            ],
+            [
+                InlineKeyboardButton(
+                    "✅ 4x (Recommended)", callback_data="new_bot_leverage_4"
+                ),
+            ],
+            [
+                InlineKeyboardButton("5x", callback_data="new_bot_leverage_5"),
+                InlineKeyboardButton("10x", callback_data="new_bot_leverage_10"),
+                InlineKeyboardButton("20x", callback_data="new_bot_leverage_20"),
             ],
             [
                 InlineKeyboardButton("❌ Cancel", callback_data="start_over"),
@@ -823,9 +830,11 @@ async def create_bot_for_specific_wallet(query, context, wallet_id):
         
         await query.message.edit_text(
             f"🤖 <b>Create Trading Bot</b>\n\n"
-            f"<b>Step 1 of 2: Select Exchange</b>\n\n"
-            f"🔷 <b>GMX:</b> Decentralized perpetual exchange on Arbitrum\n"
-            f"⚡ <b>Hyperliquid:</b> High-performance perpetual DEX\n\n",
+            f"<b>Select Leverage</b>\n\n"
+            f"📊 Exchange: <b>Hyperliquid</b>\n\n"
+            f"Choose your leverage:\n\n"
+            f"💡 <b>4x is recommended</b> for balanced risk/reward\n"
+            f"⚠️ Higher leverage = Higher risk & reward",
             reply_markup=InlineKeyboardMarkup(keyboard),
             parse_mode="HTML",
         )
@@ -900,12 +909,12 @@ async def create_bot_from_callback(query, context):
     
     logger.info(f"User has {bot_count} bots, Assigned wallet IDs: {assigned_wallet_ids}")
     
-    # Check if user already has 2 bots (maximum limit)
-    if bot_count >= 2:
-        logger.info("User already has 2 bots (maximum limit)")
+    # Check if user already has 1 bot (maximum limit)
+    if bot_count >= 1:
+        logger.info("User already has 1 bot (maximum limit)")
         await query.message.edit_text(
             f"🤖 <b>You're at Your Bot Limit!</b>\n\n"
-            f"Hey {user.first_name}, you've reached the maximum of <b>2 active bots</b> per account.\n\n"
+            f"Hey {user.first_name}, you've reached the maximum of <b>1 active bot</b> per account.\n\n"
             f"<b>💡 Want to create a new bot?</b>\n"
             f"You'll need to delete one of your existing bots first. Don't worry - you can always create a new one!\n\n"
             f"<b>What you can do:</b>\n"

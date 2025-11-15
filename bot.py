@@ -10,7 +10,7 @@ Features:
 - Account settings and profile management
 - Real-time notifications and status updates
 
-Note: Two wallets are automatically created when users sign up
+Note: One wallet is automatically created when users sign up
 
 The bot is structured with:
 - handlers/ - Command and callback handlers

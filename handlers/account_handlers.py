@@ -63,10 +63,10 @@ async def show_account_management_impl(user, message, is_from_command=False):
 📅 Member since: {created_at_formatted}
 
 <b>Your Assets:</b>
-💼 Wallets: {wallet_count}/2
-🤖 Bots: {bot_count}/2
+💼 Wallets: {wallet_count}/1
+🤖 Bots: {bot_count}/1
 
-ℹ️ <i>You can have up to 2 wallets and 2 bots per account</i>
+ℹ️ <i>You can have 1 wallet and 1 bot per account</i>
 """
 
     if is_from_command:

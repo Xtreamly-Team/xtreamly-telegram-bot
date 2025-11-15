@@ -76,7 +76,7 @@ async def show_wallets_dashboard_impl(user, message, is_from_callback=True):
         )
         return
 
-    # Display wallets (send each wallet as a separate message)
+    # Display wallets - edit first message, send new ones for additional wallets
     for i, wallet in enumerate(wallets):
         wallet_id = wallet.get("wallet_id", "Unknown")
         wallet_public_key = wallet.get("public_key")
@@ -144,7 +144,7 @@ async def show_wallets_dashboard_impl(user, message, is_from_callback=True):
 • Network: <b>Arbitrum</b> (only send on Arbitrum)
 • Import wallet to MetaMask using private key
 
-ℹ️ You can have up to <b>2 wallets and 2 bots</b> per account
+ℹ️ You can have <b>1 wallet and 1 bot</b> per account
 """
                 
             keyboard = [
@@ -156,8 +156,11 @@ async def show_wallets_dashboard_impl(user, message, is_from_callback=True):
             ]
             
             reply_markup = InlineKeyboardMarkup(keyboard)
-            # Always send as new message for each wallet
-            await message.reply_text(wallet_text, reply_markup=reply_markup, parse_mode="HTML")
+            # Edit the first message, send new ones for additional wallets
+            if i == 0 and is_from_callback:
+                await message.edit_text(wallet_text, reply_markup=reply_markup, parse_mode="HTML")
+            else:
+                await message.reply_text(wallet_text, reply_markup=reply_markup, parse_mode="HTML")
         
         else:
             # Wallet is AVAILABLE (no bot)
@@ -171,7 +174,7 @@ async def show_wallets_dashboard_impl(user, message, is_from_callback=True):
 • Required: $100 USDC + ETH for gas
 • Import wallet to MetaMask using private key
 
-ℹ️ You can have up to <b>2 wallets and 2 bots</b> per account
+ℹ️ You can have <b>1 wallet and 1 bot</b> per account
 """
 
             keyboard = [
@@ -183,8 +186,11 @@ async def show_wallets_dashboard_impl(user, message, is_from_callback=True):
             ]
         
             reply_markup = InlineKeyboardMarkup(keyboard)
-            # Always send as new message for each wallet
-            await message.reply_text(wallet_text, reply_markup=reply_markup, parse_mode="HTML")
+            # Edit the first message, send new ones for additional wallets
+            if i == 0 and is_from_callback:
+                await message.edit_text(wallet_text, reply_markup=reply_markup, parse_mode="HTML")
+            else:
+                await message.reply_text(wallet_text, reply_markup=reply_markup, parse_mode="HTML")
 
 
 async def show_wallets_dashboard(query, context):
@@ -274,7 +280,7 @@ async def show_private_key(query, context, wallet_id):
             f"• Use this private key to import account\n"
             f"• Add Arbitrum network (Chain ID: 42161)\n\n"
             f"💰 Only send funds on <b>Arbitrum</b>\n\n"
-            f"ℹ️ You can have up to <b>2 wallets and 2 bots</b> per account.",
+            f"ℹ️ You can have <b>1 wallet and 1 bot</b> per account.",
             reply_markup=InlineKeyboardMarkup([
                 [back_button],
                 [InlineKeyboardButton("🏠 Main Menu", callback_data="start_over")],
@@ -367,7 +373,7 @@ async def show_single_wallet_info(query, context, wallet_id):
 • Required: $100 USDC + ETH for gas
 • Import wallet to MetaMask using private key
 
-ℹ️ You can have up to <b>2 wallets and 2 bots</b> per account"""
+ℹ️ You can have <b>1 wallet and 1 bot</b> per account"""
         else:
             # Wallet is available (no bot)
             wallet_text = f"""💼 <b>{wallet_name}</b> ✅
@@ -380,7 +386,7 @@ async def show_single_wallet_info(query, context, wallet_id):
 • Required: $100 USDC + ETH for gas
 • Import wallet to MetaMask using private key
 
-ℹ️ You can have up to <b>2 wallets and 2 bots</b> per account"""
+ℹ️ You can have <b>1 wallet and 1 bot</b> per account"""
         
         keyboard = [
             [InlineKeyboardButton("🔍 View on Arbiscan", url=arbiscan_url)],

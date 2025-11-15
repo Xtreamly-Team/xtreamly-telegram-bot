@@ -56,7 +56,7 @@ class APIClient:
                 data=json_data,
                 headers={'Content-Type': 'application/json'} if json_data else None,
                 params=params,
-                timeout=30
+                timeout=90
             )
             
             # Try to parse JSON response first

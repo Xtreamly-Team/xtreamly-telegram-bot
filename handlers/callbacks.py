@@ -85,8 +85,8 @@ async def start_callback(update: Update, context: ContextTypes.DEFAULT_TYPE) -> 
 xTrader is your automated trading companion powered by Xtreamly. It executes smart trading strategies on decentralized exchanges 24/7, managing positions and monitoring markets while you focus on what matters.
 
 <b>✨ What You Can Do:</b>
-• Create up to <b>2 automated trading bots</b>
-• Trade ETH perpetuals on GMX and HyperLiquid
+• Create <b>1 automated trading bot</b>
+• Trade perpetuals on hyperliquid
 • Customize leverage (1x-20x) for your strategy
 • Monitor real-time performance via dashboard
 • Manage secure wallets and private keys
@@ -274,9 +274,10 @@ async def handle_new_bot_exchange_selection(query, context):
     """Handle exchange selection for new bot creation"""
     user = query.from_user
 
-    # Extract exchange from callback data (format: new_bot_exchange_gmx or new_bot_exchange_hyperliquid)
+    # Extract exchange from callback data (format: new_bot_exchange_hyperliquid)
+    # Default to hyperliquid since GMX is removed
     parts = query.data.split("_")
-    exchange = parts[3]  # gmx or hyperliquid
+    exchange = parts[3] if len(parts) > 3 else "hyperliquid"  # hyperliquid
 
     # Get wallet_id from context (stored earlier)
     wallet_id = context.user_data.get("selected_wallet_id")
@@ -334,7 +335,7 @@ async def handle_new_bot_leverage_selection(query, context):
 
     # Get wallet_id and exchange from context
     wallet_id = context.user_data.get("new_bot_wallet_id")
-    exchange = context.user_data.get("new_bot_exchange", "gmx")
+    exchange = context.user_data.get("new_bot_exchange", "hyperliquid")
 
     if not wallet_id:
         await query.message.edit_text(
@@ -376,13 +377,9 @@ async def handle_new_bot_leverage_selection(query, context):
             # Clear context
             context.user_data.clear()
 
-            # Create dashboard URLs based on exchange
-            if exchange.lower() == "gmx":
-                dashboard_url = f"https://app.gmx.io/#/accounts/{wallet_address}?network=arbitrum&v=2"
-                coinglass_url = f"https://www.coinglass.com/gmx/{wallet_address}"
-            else:  # hyperliquid
-                dashboard_url = "https://app.hyperliquid.xyz/"
-                coinglass_url = f"https://www.coinglass.com/hyperliquid/{wallet_address}"
+            # Create dashboard URLs for Hyperliquid
+            dashboard_url = "https://app.hyperliquid.xyz/"
+            coinglass_url = f"https://www.coinglass.com/hyperliquid/{wallet_address}"
             
             # Create Arbiscan link
             arbiscan_url = f"https://arbiscan.io/address/{wallet_address}"
@@ -560,7 +557,7 @@ async def register_user_and_show_main_menu(query, context):
 🎉 <b>Your account is ready!</b>
 
 <b>What we've set up for you:</b>
-• <b>2 secure wallets</b> created automatically
+• <b>1 secure wallet</b> created automatically
 • Full control with private key access
 • Ready for MetaMask import
 • Arbitrum network compatible
@@ -568,8 +565,8 @@ async def register_user_and_show_main_menu(query, context):
 <b>🤖 Your xTrader Dashboard</b>
 
 <b>What you can do:</b>
-• Create up to <b>2 automated trading bots</b>
-• Trade ETH perpetuals on GMX and HyperLiquid
+• Create <b>1 automated trading bot</b>
+• Trade perpetuals on hyperliquid
 • Customize leverage (1x-20x) for your strategy
 • Monitor real-time performance via dashboard
 • Manage secure wallets and private keys
@@ -667,7 +664,7 @@ async def show_wallet_selection_for_bot_callback(query, context):
     if not wallets:
         await query.message.edit_text(
             f"❌ No wallets found.\n\n"
-            f"<b>Note:</b> All users should have 2 wallets automatically created.\n"
+            f"<b>Note:</b> All users should have 1 wallet automatically created.\n"
             f"Please contact support if you see this message.",
             parse_mode="HTML",
         )
@@ -842,10 +839,10 @@ async def show_support(query, context):
 <b>📋 Frequently Asked Questions:</b>
 
 <b>Q: How do I get wallets?</b>
-A: <b>2 wallets are automatically created</b> for every user when they sign up. You don't need to create wallets manually. You can view wallet details when managing your bots.
+A: <b>1 wallet is automatically created</b> for every user when they sign up. You don't need to create wallets manually. You can view wallet details when managing your bot.
 
 <b>Q: Can I delete or create new wallets?</b>
-A: No, wallets cannot be created or deleted manually. All users have exactly <b>2 wallets</b> that are automatically provided and permanently associated with their account.
+A: No, wallets cannot be created or deleted manually. All users have exactly <b>1 wallet</b> that is automatically provided and permanently associated with their account.
 
 <b>Q: How do I fund my wallet?</b>
 A: Send <b>$100 USDC</b> + <b>ETH for gas fees</b> to your wallet address using <b>Arbitrum network</b>. You can view your wallet address when viewing your bots - each bot shows its wallet address.
@@ -865,10 +862,10 @@ A: Make sure your wallet has sufficient funds:
    • Both must be on Arbitrum network
 
 <b>Q: How many bots can I create?</b>
-A: Each account can have up to <b>2 active trading bots</b> (one per wallet).
+A: Each account can have <b>1 active trading bot</b> (one per wallet).
 
 <b>Q: Which exchanges are supported?</b>
-A: Currently we support <b>GMX</b> and <b>HyperLiquid</b> for ETH perpetual trading.
+A: Currently we support <b>HyperLiquid</b> for perpetual trading.
 
 <b>Q: Is my private key secure?</b>
 A: Your private key is encrypted and stored securely. Never share it with anyone, including our support team.
